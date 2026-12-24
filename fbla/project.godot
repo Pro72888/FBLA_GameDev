@@ -10,9 +10,14 @@ config_version=5
 
 [application]
 
-config/name="fbla"
+config/name="Courtside Front Office"
+run/main_scene="res://scenes/app/app.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
+
+[autoload]
+
+GameSession="*res://scripts/app/game_session.gd"
 
 [display]
 

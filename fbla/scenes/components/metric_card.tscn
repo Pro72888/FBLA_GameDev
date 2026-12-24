@@ -1,0 +1,33 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/metric_card.gd" id="1_card"]
+
+[node name="MetricCard" type="PanelContainer"]
+custom_minimum_size = Vector2(160, 118)
+size_flags_horizontal = 3
+size_flags_vertical = 3
+script = ExtResource("1_card")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 2
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_bottom = 16
+
+[node name="Body" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="Eyebrow" type="Label" parent="Margin/Body"]
+layout_mode = 2
+text = "Metric"
+
+[node name="Value" type="Label" parent="Margin/Body"]
+layout_mode = 2
+text = "0"
+
+[node name="Detail" type="Label" parent="Margin/Body"]
+layout_mode = 2
+text = "Detail"
+autowrap_mode = 3

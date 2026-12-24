@@ -1,0 +1,30 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/performance_bar.gd" id="1_bar"]
+
+[node name="PerformanceBar" type="HBoxContainer"]
+custom_minimum_size = Vector2(0, 32)
+size_flags_horizontal = 3
+theme_override_constants/separation = 14
+alignment = 1
+script = ExtResource("1_bar")
+
+[node name="Name" type="Label" parent="."]
+custom_minimum_size = Vector2(148, 0)
+layout_mode = 2
+text = "Stat"
+
+[node name="Bar" type="ProgressBar" parent="."]
+custom_minimum_size = Vector2(40, 10)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 4
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
+[node name="Value" type="Label" parent="."]
+custom_minimum_size = Vector2(64, 0)
+layout_mode = 2
+text = "0"
+horizontal_alignment = 2

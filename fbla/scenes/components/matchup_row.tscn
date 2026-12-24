@@ -1,0 +1,45 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/matchup_row.gd" id="1_row"]
+
+[node name="MatchupRow" type="VBoxContainer"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+script = ExtResource("1_row")
+
+[node name="Row" type="HBoxContainer" parent="."]
+custom_minimum_size = Vector2(0, 54)
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Tag" type="Label" parent="Row"]
+custom_minimum_size = Vector2(52, 0)
+layout_mode = 2
+text = "W"
+
+[node name="Info" type="VBoxContainer" parent="Row"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="Title" type="Label" parent="Row/Info"]
+layout_mode = 2
+text = "Opponent"
+
+[node name="Meta" type="Label" parent="Row/Info"]
+layout_mode = 2
+text = "Site"
+
+[node name="Trailing" type="Label" parent="Row"]
+custom_minimum_size = Vector2(72, 0)
+layout_mode = 2
+text = "0-0"
+horizontal_alignment = 2
+
+[node name="Rule" type="ColorRect" parent="."]
+custom_minimum_size = Vector2(0, 1)
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+color = Color(0.172549, 0.243137, 0.360784, 1)
