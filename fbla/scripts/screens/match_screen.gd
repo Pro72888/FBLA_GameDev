@@ -6,8 +6,11 @@ const UI = preload("res://scripts/ui/ui_kit.gd")
 const Art = preload("res://scripts/components/court_art.gd")
 
 enum Phase { PLAYING, PASSING, SHOOTING, SCORE_FREEZE, GAME_OVER }
+enum PossStage { BRING_UP, CALL_PLAY, RUN_PLAY }
 const OFF_STRATEGIES := ["5-OUT", "PICK & ROLL", "POST UP", "FAST BREAK"]
 const DEF_SCHEMES := ["MAN-TO-MAN", "2-3 ZONE"]
+const SPEED_OPTIONS := [0.5, 1.0, 2.0]
+const COURT_ASPECT := 1.88
 
 var home_team: Team
 var away_team: Team
@@ -21,11 +24,17 @@ var home_score := 0
 var away_score := 0
 var possession_home := true # home attacks RIGHT hoop, away attacks LEFT hoop
 var sim_speed := 1.0
+var speed_idx := 1
 var paused := false
 
 # Tactical state
 var off_strategy := "5-OUT"
 var def_scheme := "2-3 ZONE"
+var active_play_name := "5-OUT"
+var poss_stage: int = PossStage.BRING_UP
+var stage_timer := 0.0
+var passes_in_play := 0
+var play_step := 0
 var coach_command := ""
 var coach_cmd_timer := 0.0
 
@@ -138,7 +147,7 @@ func _init_agents() -> void:
 	ball_holder_idx = 0
 	ball_pos = home_agents[0].pos
 	phase = Phase.PLAYING
-	decision_timer = 1.0
+	_begin_possession_stage(true)
 	shot_clock = 24.0
 
 func _empty_box(p: Player) -> Dictionary:
@@ -267,10 +276,11 @@ func _build_ui() -> void:
 	# Controls
 	speed_btn = UI.make_button("1x", false, 36)
 	speed_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	speed_btn.custom_minimum_size = Vector2(56, 36)
+	speed_btn.custom_minimum_size = Vector2(68, 36)
 	speed_btn.pressed.connect(func() -> void:
-		sim_speed = 2.0 if sim_speed < 1.5 else 1.0
-		speed_btn.text = "%dx" % int(sim_speed)
+		speed_idx = (speed_idx + 1) % SPEED_OPTIONS.size()
+		sim_speed = float(SPEED_OPTIONS[speed_idx])
+		speed_btn.text = "0.5x" if sim_speed < 0.75 else ("%dx" % int(sim_speed))
 	)
 	sb_row.add_child(speed_btn)
 
@@ -384,7 +394,12 @@ func _set_off_strategy(s: String) -> void:
 	off_strategy = s
 	for key in strat_buttons:
 		_style_toggle_btn(strat_buttons[key], key == off_strategy)
-	_set_ticker("COACH SET: %s OFFENSE" % s)
+	if possession_home and poss_stage != PossStage.BRING_UP:
+		active_play_name = s
+		if phase == Phase.PLAYING and poss_stage == PossStage.RUN_PLAY:
+			_announce_play_call(true)
+			return
+	_set_ticker("COACH SET: %s OFFENSE (called at the 3pt arc)" % s)
 
 func _set_def_scheme(d: String) -> void:
 	def_scheme = d
@@ -579,52 +594,83 @@ func _show_final_overlay(won: bool) -> void:
 	tw.tween_property(final_overlay, "modulate:a", 1.0, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 func _update_targets() -> void:
-	var wobble_x := sin(anim_time * 1.35) * 0.025
-	var wobble_y := cos(anim_time * 1.1) * 0.032
+	var wobble_x := sin(anim_time * 1.1) * 0.014
+	var wobble_y := cos(anim_time * 0.95) * 0.018
 
-	# Home offensive spots (attacking RIGHT hoop at ~0.948, 0.50)
-	var h_off_spots := _offensive_formation(true, off_strategy if possession_home else "5-OUT")
-	# Away offensive spots (attacking LEFT hoop at ~0.052, 0.50)
-	var a_off_spots := _offensive_formation(false, "5-OUT")
+	var h_play := active_play_name if possession_home else "5-OUT"
+	var a_play := active_play_name if not possession_home else "5-OUT"
+	var h_off_spots := _offensive_formation(true, h_play)
+	var a_off_spots := _offensive_formation(false, a_play)
 
 	if possession_home:
 		for i in range(home_agents.size()):
 			var tgt: Vector2 = (h_off_spots[i] as Vector2) + Vector2(wobble_x * (1 if i % 2 == 0 else -1), wobble_y * (1 if i % 2 == 1 else -1))
-			if i == ball_holder_idx and coach_command == "drive":
-				tgt = Vector2(0.84, 0.50)
+			if poss_stage == PossStage.BRING_UP or poss_stage == PossStage.CALL_PLAY:
+				if i == ball_holder_idx:
+					tgt = _top_of_arc(true)
+				else:
+					# Teammates jog smoothly into half-court spacing behind/near the arc
+					tgt.x = minf(tgt.x, 0.80)
+			elif poss_stage == PossStage.RUN_PLAY and i == ball_holder_idx:
+				if coach_command == "drive":
+					tgt = Vector2(0.87, 0.50)
+				elif active_play_name == "PICK & ROLL" and play_step >= 1:
+					tgt = Vector2(0.83, 0.44)
+				elif active_play_name == "FAST BREAK":
+					tgt = Vector2(0.86, 0.50)
+			if poss_stage == PossStage.RUN_PLAY and active_play_name == "PICK & ROLL" and i == 3:
+				# Power forward steps up to set the screen, then rolls toward the hoop
+				tgt = Vector2(0.73, 0.45) if play_step == 0 else Vector2(0.85, 0.52)
 			home_agents[i].target = _clamp_court(tgt)
 		# Away plays man-to-man defense against home
 		for i in range(away_agents.size()):
 			var att: Vector2 = home_agents[i].pos
-			var guard_dir := (Vector2(0.94, 0.50) - att).normalized()
-			away_agents[i].target = _clamp_court(att + guard_dir * 0.058)
+			var guard_dir := (Vector2(0.948, 0.50) - att).normalized()
+			var def_tgt := att + guard_dir * 0.056
+			if poss_stage == PossStage.BRING_UP:
+				# Retreat back into the half-court set instead of chasing full court
+				def_tgt.x = maxf(def_tgt.x, 0.72)
+			away_agents[i].target = _clamp_court(def_tgt)
 	else:
 		for i in range(away_agents.size()):
 			var tgt: Vector2 = (a_off_spots[i] as Vector2) + Vector2(wobble_x * (1 if i % 2 == 1 else -1), wobble_y * (1 if i % 2 == 0 else -1))
+			if poss_stage == PossStage.BRING_UP or poss_stage == PossStage.CALL_PLAY:
+				if i == ball_holder_idx:
+					tgt = _top_of_arc(false)
+				else:
+					tgt.x = maxf(tgt.x, 0.20)
+			elif poss_stage == PossStage.RUN_PLAY and i == ball_holder_idx and active_play_name == "PICK & ROLL" and play_step >= 1:
+				tgt = Vector2(0.17, 0.44)
 			away_agents[i].target = _clamp_court(tgt)
 		# Home plays coach's chosen defense!
 		var zone_spots := [Vector2(0.24, 0.34), Vector2(0.24, 0.66), Vector2(0.14, 0.24), Vector2(0.14, 0.50), Vector2(0.14, 0.76)]
 		for i in range(home_agents.size()):
 			if def_scheme == "2-3 ZONE":
 				var z: Vector2 = zone_spots[i]
-				# Drift slightly toward ball
-				home_agents[i].target = _clamp_court(z.lerp(ball_pos, 0.24))
+				home_agents[i].target = _clamp_court(z.lerp(ball_pos, 0.22))
 			else:
 				var att: Vector2 = away_agents[i].pos
-				var guard_dir := (Vector2(0.06, 0.50) - att).normalized()
-				home_agents[i].target = _clamp_court(att + guard_dir * 0.054)
+				var guard_dir := (Vector2(0.052, 0.50) - att).normalized()
+				var def_tgt := att + guard_dir * 0.054
+				if poss_stage == PossStage.BRING_UP:
+					def_tgt.x = minf(def_tgt.x, 0.28)
+				home_agents[i].target = _clamp_court(def_tgt)
 
 func _offensive_formation(is_home: bool, strat: String) -> Array[Vector2]:
 	var pts: Array[Vector2] = []
 	match strat:
 		"PICK & ROLL":
-			pts = [Vector2(0.68, 0.50), Vector2(0.76, 0.16), Vector2(0.76, 0.84), Vector2(0.71, 0.43), Vector2(0.84, 0.58)]
+			# Guard at top of 3pt arc, wings wide, PF screens, C low block
+			pts = [Vector2(0.71, 0.50), Vector2(0.76, 0.14), Vector2(0.76, 0.86), Vector2(0.74, 0.42), Vector2(0.86, 0.60)]
 		"POST UP":
-			pts = [Vector2(0.66, 0.50), Vector2(0.70, 0.20), Vector2(0.70, 0.80), Vector2(0.84, 0.35), Vector2(0.85, 0.63)]
+			# Guard at arc, wing shooters spaced, C seals low block
+			pts = [Vector2(0.71, 0.50), Vector2(0.74, 0.18), Vector2(0.74, 0.82), Vector2(0.84, 0.30), Vector2(0.86, 0.62)]
 		"FAST BREAK":
-			pts = [Vector2(0.78, 0.50), Vector2(0.82, 0.18), Vector2(0.82, 0.82), Vector2(0.86, 0.38), Vector2(0.80, 0.62)]
+			# Push right to the arc & rim lanes
+			pts = [Vector2(0.74, 0.50), Vector2(0.82, 0.16), Vector2(0.82, 0.84), Vector2(0.87, 0.36), Vector2(0.84, 0.64)]
 		_: # 5-OUT
-			pts = [Vector2(0.62, 0.50), Vector2(0.72, 0.16), Vector2(0.72, 0.84), Vector2(0.82, 0.28), Vector2(0.82, 0.72)]
+			# Balanced 5-out perimeter spacing around the 3pt arc
+			pts = [Vector2(0.71, 0.50), Vector2(0.74, 0.18), Vector2(0.74, 0.82), Vector2(0.85, 0.16), Vector2(0.85, 0.84)]
 	if not is_home:
 		var mirrored: Array[Vector2] = []
 		for p in pts:
@@ -633,67 +679,118 @@ func _offensive_formation(is_home: bool, strat: String) -> Array[Vector2]:
 	return pts
 
 func _move_agents(dt: float) -> void:
-	var spd_mult := 1.24 if off_strategy == "FAST BREAK" else 1.0
+	var spd_mult := 1.0
+	if poss_stage == PossStage.BRING_UP:
+		spd_mult = 0.88
+	elif poss_stage == PossStage.CALL_PLAY:
+		spd_mult = 0.52
+	elif active_play_name == "FAST BREAK":
+		spd_mult = 1.18
+	else:
+		spd_mult = 0.72
 	for group in [[home_agents, true], [away_agents, false]]:
 		var list: Array = group[0]
 		var is_h: bool = group[1]
 		for i in range(list.size()):
 			var a: Dictionary = list[i]
 			var p: Player = a.player
-			var base_spd := 0.22 + (float(p.stamina) - 70.0) * 0.0022
+			var base_spd := 0.19 + (float(p.stamina) - 70.0) * 0.0018
 			if (is_h and possession_home) or (not is_h and not possession_home):
 				base_spd *= spd_mult
+			else:
+				base_spd *= 0.84
 			var diff: Vector2 = (a.target as Vector2) - (a.pos as Vector2)
-			var desired_vel := diff.normalized() * minf(diff.length() * 3.0, base_spd) if diff.length() > 0.008 else Vector2.ZERO
-			a.vel = (a.vel as Vector2).lerp(desired_vel, minf(1.0, dt * 6.5))
+			var desired_vel := diff.normalized() * minf(diff.length() * 2.8, base_spd) if diff.length() > 0.008 else Vector2.ZERO
+			a.vel = (a.vel as Vector2).lerp(desired_vel, minf(1.0, dt * 6.0))
 			a.pos = _clamp_court((a.pos as Vector2) + (a.vel as Vector2) * dt)
 			if (a.vel as Vector2).length() > 0.01:
-				a.stride = float(a.stride) + dt * 11.0
+				a.stride = float(a.stride) + dt * 10.0
 			# Face ball or hoop
 			var look_target := ball_pos
 			if phase == Phase.PLAYING and ((is_h and ball_holder_home and i == ball_holder_idx) or (not is_h and not ball_holder_home and i == ball_holder_idx)):
-				look_target = Vector2(0.95, 0.50) if is_h else Vector2(0.05, 0.50)
+				look_target = Vector2(0.948, 0.50) if is_h else Vector2(0.052, 0.50)
 			var dir := look_target - (a.pos as Vector2)
 			if dir.length() > 0.01:
-				a.facing = lerp_angle(float(a.facing), dir.angle(), minf(1.0, dt * 10.0))
+				a.facing = lerp_angle(float(a.facing), dir.angle(), minf(1.0, dt * 9.0))
 
 func _update_ball_and_phase(dt: float) -> void:
 	match phase:
 		Phase.PLAYING:
 			var holder_list := home_agents if ball_holder_home else away_agents
 			var holder: Dictionary = holder_list[ball_holder_idx]
+			var holder_pos: Vector2 = holder.pos
 			var hand_offset := Vector2.from_angle(float(holder.facing)) * 0.022
-			ball_pos = (holder.pos as Vector2) + hand_offset
+			ball_pos = holder_pos + hand_offset
 			# Subtle live dribble bounce
-			ball_height = absf(sin(anim_time * 9.5)) * 0.16
+			ball_height = absf(sin(anim_time * (7.5 if sim_speed < 0.75 else 9.0))) * 0.16
 			ball_rot += dt * 4.5
+
+			# Authentic 3-stage half-court possession:
+			# 1. Bring ball up to the 3pt arc (no half-court chucking!)
+			if poss_stage == PossStage.BRING_UP:
+				var arc_spot := _top_of_arc(ball_holder_home)
+				if _is_in_offensive_frontcourt(holder_pos, ball_holder_home) and holder_pos.distance_to(arc_spot) < 0.065:
+					_announce_play_call(ball_holder_home)
+				return
+
+			# 2. Pause briefly at the arc while calling out the selected offense play
+			if poss_stage == PossStage.CALL_PLAY:
+				stage_timer -= dt
+				if stage_timer <= 0.0:
+					poss_stage = PossStage.RUN_PLAY
+					play_step = 0
+					decision_timer = 1.05 if active_play_name == "FAST BREAK" else 1.45
+				return
+
+			# 3. Deliberately run the called play & take realistic shots near/inside the arc
 			decision_timer -= dt
 			if decision_timer <= 0.0:
-				var shot_prob := 0.44 if (off_strategy == "FAST BREAK" or shot_clock < 7.0) else 0.34
-				if rng.randf() < shot_prob:
+				play_step += 1
+				var in_range := _is_in_shot_range(holder_pos, ball_holder_home)
+				if not in_range:
+					_start_pass(ball_holder_home)
+					return
+
+				var force_shot := shot_clock < 5.5
+				var min_passes := 1 if active_play_name == "FAST BREAK" else 2
+				var shot_prob := 0.25
+				if active_play_name == "FAST BREAK":
+					shot_prob = 0.58
+				elif active_play_name == "POST UP" and ball_holder_idx >= 3:
+					shot_prob = 0.72
+				elif active_play_name == "PICK & ROLL" and play_step >= 2:
+					shot_prob = 0.56
+				elif passes_in_play >= min_passes:
+					shot_prob = 0.46
+				if force_shot or rng.randf() < shot_prob:
 					_start_shot(ball_holder_home)
 				else:
 					_start_pass(ball_holder_home)
 
 		Phase.PASSING:
-			flight_t += dt / maxf(0.1, flight_duration)
+			flight_t += dt / maxf(0.14, flight_duration)
 			var t := clampf(flight_t, 0.0, 1.0)
 			var dest_list := home_agents if ball_holder_home else away_agents
 			flight_target = dest_list[pass_to_idx].pos
 			ball_pos = flight_start.lerp(flight_target, t)
-			ball_height = sin(t * PI) * 0.32
-			ball_rot += dt * 12.0
+			ball_height = sin(t * PI) * 0.28
+			ball_rot += dt * 11.0
 			if t >= 1.0:
 				ball_holder_idx = pass_to_idx
+				passes_in_play += 1
 				phase = Phase.PLAYING
-				decision_timer = rng.randf_range(0.65, 1.35)
+				if poss_stage == PossStage.BRING_UP:
+					# Let the receiver still bring it up to the arc & call the play
+					decision_timer = 0.8
+				else:
+					decision_timer = rng.randf_range(1.1, 1.75)
 
 		Phase.SHOOTING:
-			flight_t += dt / maxf(0.1, flight_duration)
+			flight_t += dt / maxf(0.15, flight_duration)
 			var t := clampf(flight_t, 0.0, 1.0)
 			ball_pos = flight_start.lerp(flight_target, t)
-			ball_height = sin(t * PI) * (0.92 if shot_points == 3 else 0.68)
-			ball_rot += dt * 16.0
+			ball_height = sin(t * PI) * (0.90 if shot_points == 3 else 0.64)
+			ball_rot += dt * 15.0
 			if t >= 1.0:
 				_resolve_shot()
 
@@ -713,11 +810,17 @@ func _start_pass(is_home: bool) -> void:
 		return
 	var passer: Player = team_list[ball_holder_idx].player
 	last_passer_id = passer.id
-	last_pass_timer = 3.2
-	pass_to_idx = candidates[rng.randi_range(0, candidates.size() - 1)]
+	last_pass_timer = 4.0
+	# Prefer passing to the big man on POST UP or screener on PICK & ROLL
+	if active_play_name == "POST UP" and poss_stage == PossStage.RUN_PLAY and ball_holder_idx < 3 and rng.randf() < 0.7:
+		pass_to_idx = 4 if rng.randf() < 0.7 else 3
+	elif active_play_name == "PICK & ROLL" and poss_stage == PossStage.RUN_PLAY and ball_holder_idx == 0 and play_step == 1:
+		pass_to_idx = 3 if rng.randf() < 0.6 else candidates[rng.randi_range(0, candidates.size() - 1)]
+	else:
+		pass_to_idx = candidates[rng.randi_range(0, candidates.size() - 1)]
 	flight_start = ball_pos
 	flight_target = team_list[pass_to_idx].pos
-	flight_duration = clampf(flight_start.distance_to(flight_target) * 0.95, 0.22, 0.50)
+	flight_duration = clampf(flight_start.distance_to(flight_target) * 1.15, 0.28, 0.60)
 	flight_t = 0.0
 	phase = Phase.PASSING
 
@@ -728,7 +831,9 @@ func _start_shot(is_home: bool) -> void:
 	var shoot_pos: Vector2 = team_list[ball_holder_idx].pos
 	var hoop := Vector2(0.948, 0.50) if is_home else Vector2(0.052, 0.50)
 	var dist := shoot_pos.distance_to(hoop)
-	shot_points = 3 if dist > 0.265 else 2
+	# Aspect-corrected distance against the drawn 3-point arc radius (0.415 of court height)
+	var arc_dist := _hoop_arc_distance(shoot_pos, is_home)
+	shot_points = 3 if arc_dist > 0.415 else 2
 
 	# Find nearest defender contest
 	var min_def_dist := 999.0
@@ -811,7 +916,7 @@ func _resolve_shot() -> void:
 		ball_holder_home = reb_home
 		ball_holder_idx = ridx
 		shot_clock = 24.0
-		decision_timer = 0.9
+		_begin_possession_stage(reb_home)
 		phase = Phase.PLAYING
 
 func _turnover() -> void:
@@ -822,8 +927,56 @@ func _switch_possession(to_home: bool) -> void:
 	ball_holder_home = to_home
 	ball_holder_idx = 0
 	shot_clock = 24.0
-	decision_timer = 1.0
+	_begin_possession_stage(to_home)
 	phase = Phase.PLAYING
+
+func _begin_possession_stage(is_home: bool) -> void:
+	active_play_name = off_strategy if is_home else OFF_STRATEGIES[rng.randi_range(0, OFF_STRATEGIES.size() - 1)]
+	poss_stage = PossStage.BRING_UP
+	stage_timer = 0.0
+	passes_in_play = 0
+	play_step = 0
+	decision_timer = 1.15
+	var team_list := home_agents if is_home else away_agents
+	if not team_list.is_empty():
+		var handler: Player = team_list[ball_holder_idx].player
+		_set_ticker("#%d %s brings it up to the 3pt arc..." % [handler.jersey_number, handler.last_name()])
+
+func _announce_play_call(is_home: bool) -> void:
+	poss_stage = PossStage.CALL_PLAY
+	stage_timer = 0.55 if active_play_name == "FAST BREAK" else 1.05
+	var team_list := home_agents if is_home else away_agents
+	var handler: Player = team_list[ball_holder_idx].player
+	var holder_pos: Vector2 = team_list[ball_holder_idx].pos
+	var tag := "CALL: %s!" % active_play_name
+	_set_ticker("%s #%d %s calls %s!" % [home_team.abbreviation if is_home else away_team.abbreviation, handler.jersey_number, handler.last_name(), active_play_name])
+	floating_texts.append({
+		"pos": holder_pos + Vector2(0, -0.055),
+		"text": tag,
+		"color": UI.ACCENT_BRIGHT if is_home else Color("#78CBFF"),
+		"life": 0.0,
+		"max_life": 1.35,
+	})
+
+func _top_of_arc(is_home: bool) -> Vector2:
+	# Just outside the top of the drawn 3-point arc (hoop at 0.948 / 0.052, radius ~0.221 in X)
+	return Vector2(0.71, 0.50) if is_home else Vector2(0.29, 0.50)
+
+func _is_in_offensive_frontcourt(pos: Vector2, is_home: bool) -> bool:
+	return pos.x >= 0.56 if is_home else pos.x <= 0.44
+
+func _hoop_arc_distance(pos: Vector2, is_home: bool) -> float:
+	var hoop := Vector2(0.948, 0.50) if is_home else Vector2(0.052, 0.50)
+	var d := pos - hoop
+	return Vector2(d.x * COURT_ASPECT, d.y).length()
+
+func _is_in_shot_range(pos: Vector2, is_home: bool) -> bool:
+	# Must be at or inside realistic 3-point shooting distance (never half court!)
+	if is_home and pos.x < 0.67:
+		return false
+	if not is_home and pos.x > 0.33:
+		return false
+	return _hoop_arc_distance(pos, is_home) <= 0.49
 
 func _spawn_score_burst(norm_pos: Vector2, color: Color) -> void:
 	for i in range(22):
@@ -931,7 +1084,7 @@ func _on_court_draw() -> void:
 		var sp := rect.position + (ft.pos as Vector2) * rect.size
 		var t := float(ft.life) / float(ft.max_life)
 		var col: Color = ft.color
-		court_canvas.draw_string(font, sp + Vector2(-45, 0), String(ft.text), HORIZONTAL_ALIGNMENT_CENTER, 90, 20, Color(col.r, col.g, col.b, 1.0 - t))
+		court_canvas.draw_string(font, sp + Vector2(-110, 0), String(ft.text), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(col.r, col.g, col.b, 1.0 - t))
 
 func _draw_team_agents(rect: Rect2, agents: Array[Dictionary], is_home: bool, jersey_col: Color, rim_col: Color, radius: float) -> void:
 	var font := UI.font_bold()

@@ -1,3 +1,5 @@
+#Setting up Teams and Names
+
 extends Node
 
 signal game_completed(result: Dictionary)
@@ -70,23 +72,23 @@ func update_setting(key: String, value: Variant) -> void:
 func _create_sample_league() -> void:
 	var pioneers := Team.new(
 		"pioneers",
-		"Portland Pioneers",
-		"POR",
-		"Portland",
-		Color("#FF6B00"),
-		Color("#FFFFFF"),
-		"Portland Prep Academy",
-		"Pioneers"
+		"Salt Lake City Stars",
+		"SLCS",
+		"Salt Lake City",
+		Color("#9d91f9ff"),
+		Color("#020202ff"),
+		"Salt Lake Prep Academy",
+		"Stars"
 	)
 	var waves := Team.new(
-		"waves",
-		"Harbor City Waves",
-		"HCW",
-		"Harbor City",
-		Color("#2D9CDB"),
+		"Bruins",
+		"Boise Bruins",
+		"BB",
+		"Boise",
+		Color("#2098deff"),
 		Color("#E6F4FF"),
-		"Harbor City High",
-		"Waves"
+		"Boise City High",
+		"Bruins"
 	)
 	var outlaws := Team.new(
 		"outlaws",
