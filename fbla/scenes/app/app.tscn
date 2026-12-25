@@ -1,8 +1,8 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://b7vm1ceat4nyk"]
 
-[ext_resource type="Script" path="res://scripts/app/app_controller.gd" id="1_controller"]
+[ext_resource type="Script" uid="uid://dqofpbknmt6jx" path="res://scripts/app/app_controller.gd" id="1_controller"]
 
-[node name="App" type="Control"]
+[node name="App" type="Control" unique_id=84572422]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
