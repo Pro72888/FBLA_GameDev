@@ -6,7 +6,7 @@ func _ready() -> void:
 	var body := UI.screen_body(self)
 	UI.add_heading(body, "Game center", "Choose an opponent and play the next game on the schedule.")
 
-	var setup_panel := UI.make_panel(Color("#1b2b31"))
+	var setup_panel := UI.make_panel(Color("#20232C"), UI.BORDER, 10)
 	setup_panel.custom_minimum_size = Vector2(0, 300)
 	body.add_child(setup_panel)
 	var content := UI.panel_body(setup_panel, 24)

@@ -30,7 +30,7 @@ func _ready() -> void:
 		header.add_child(label)
 	content.add_child(header)
 	var divider := HSeparator.new()
-	divider.modulate = Color("#34454a")
+	divider.modulate = UI.BORDER
 	content.add_child(divider)
 	for totals in leaders:
 		var row := _row()

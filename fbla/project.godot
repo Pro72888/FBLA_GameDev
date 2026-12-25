@@ -10,7 +10,7 @@ config_version=5
 
 [application]
 
-config/name="Courtside Front Office"
+config/name="COURT KINGZ"
 run/main_scene="res://scenes/app/app.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"

@@ -1,12 +1,24 @@
 extends Node
 
 signal game_completed(result: Dictionary)
+signal settings_changed()
 
 var teams: Array[Team] = []
 var user_team: Team
+var selected_opponent_id: String = "waves"
 var last_game_result: Dictionary = {}
 var game_history: Array[Dictionary] = []
 var games_played: int = 0
+var training_points: int = 12
+
+var settings: Dictionary = {
+	"sfx_volume": 0.8,
+	"music_volume": 0.6,
+	"game_speed": 1.0,
+	"quarter_seconds": 60,
+	"difficulty": "Varsity",
+	"fullscreen": false,
+}
 
 func _ready() -> void:
 	_create_sample_league()
@@ -17,59 +29,112 @@ func get_team(team_id: String) -> Team:
 			return team
 	return null
 
+func get_selected_opponent() -> Team:
+	var opponent := get_team(selected_opponent_id)
+	if opponent != null and opponent != user_team:
+		return opponent
+	for team in teams:
+		if team != user_team:
+			selected_opponent_id = team.id
+			return team
+	return null
+
 func play_game(opponent_id: String) -> void:
 	var opponent := get_team(opponent_id)
 	if opponent == null or user_team == null or opponent == user_team:
 		return
+	var result := GameSimulator.simulate(user_team, opponent)
+	record_game_result(result)
 
-	last_game_result = GameSimulator.simulate(user_team, opponent)
-	game_history.append(last_game_result.duplicate(true))
-	var user_score := int(last_game_result.home_score)
-	var opponent_score := int(last_game_result.away_score)
+func record_game_result(result: Dictionary) -> void:
+	last_game_result = result.duplicate(true)
+	game_history.append(result.duplicate(true))
+	var user_score := int(result.home_score)
+	var opponent_score := int(result.away_score)
 	if user_score > opponent_score:
 		user_team.wins += 1
+		training_points += 4
 	else:
 		user_team.losses += 1
+		training_points += 2
 	games_played += 1
 	game_completed.emit(last_game_result)
 
+func update_setting(key: String, value: Variant) -> void:
+	settings[key] = value
+	if key == "fullscreen":
+		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if bool(value) else DisplayServer.WINDOW_MODE_WINDOWED
+		DisplayServer.window_set_mode(mode)
+	settings_changed.emit()
+
 func _create_sample_league() -> void:
-	var pioneers := Team.new("pioneers", "Portland Pioneers", "POR", "Portland")
-	var waves := Team.new("waves", "Harbor City Waves", "HCW", "Harbor City")
-	var outlaws := Team.new("outlaws", "Canyon Ridge Outlaws", "CRO", "Canyon Ridge")
+	var pioneers := Team.new(
+		"pioneers",
+		"Portland Pioneers",
+		"POR",
+		"Portland",
+		Color("#FF6B00"),
+		Color("#FFFFFF"),
+		"Portland Prep Academy",
+		"Pioneers"
+	)
+	var waves := Team.new(
+		"waves",
+		"Harbor City Waves",
+		"HCW",
+		"Harbor City",
+		Color("#2D9CDB"),
+		Color("#E6F4FF"),
+		"Harbor City High",
+		"Waves"
+	)
+	var outlaws := Team.new(
+		"outlaws",
+		"Canyon Ridge Outlaws",
+		"CRO",
+		"Canyon Ridge",
+		Color("#E74C3C"),
+		Color("#FFFFFF"),
+		"Canyon Ridge High",
+		"Outlaws"
+	)
+	# [id, name, pos, age, ovr, off, def, jersey, shooting, passing, stamina, year]
 	_add_roster(pioneers, [
-		["p01", "Marcus Reed", "PG", 27, 88, 91, 76],
-		["p02", "Andre Lawson", "SG", 25, 84, 87, 72],
-		["p03", "Caleb Brooks", "SF", 29, 82, 81, 82],
-		["p04", "Darius King", "PF", 26, 85, 83, 86],
-		["p05", "Eli Turner", "C", 31, 83, 78, 91],
-		["p06", "Noah Bennett", "PG", 22, 76, 78, 70],
-		["p07", "Jordan Ellis", "SF", 24, 78, 80, 77],
-		["p08", "Trey Morgan", "C", 23, 74, 72, 81],
+		["p01", "Marcus Reed", "PG", 18, 88, 91, 82, 1, 87, 94, 92, "SR"],
+		["p02", "Andre Lawson", "SG", 17, 85, 88, 79, 4, 91, 80, 88, "JR"],
+		["p03", "Caleb Brooks", "SF", 18, 83, 82, 85, 11, 82, 79, 86, "SR"],
+		["p04", "Darius King", "PF", 17, 86, 84, 88, 23, 81, 78, 89, "JR"],
+		["p05", "Eli Turner", "C", 18, 84, 79, 91, 34, 76, 74, 84, "SR"],
+		["p06", "Noah Bennett", "PG", 16, 77, 79, 73, 5, 76, 83, 85, "SO"],
+		["p07", "Jordan Ellis", "SF", 16, 79, 80, 78, 14, 81, 76, 84, "SO"],
+		["p08", "Trey Morgan", "C", 15, 75, 73, 81, 42, 70, 68, 82, "FR"],
 	])
 	_add_roster(waves, [
-		["w01", "Isaiah Cole", "PG", 28, 86, 89, 74],
-		["w02", "Jamal Price", "SG", 26, 87, 90, 75],
-		["w03", "Luca Hayes", "SF", 25, 80, 82, 78],
-		["w04", "Grant Wallace", "PF", 30, 82, 79, 87],
-		["w05", "Owen Foster", "C", 27, 84, 77, 92],
-		["w06", "Micah Ross", "PG", 23, 75, 78, 69],
-		["w07", "Devon Scott", "SF", 24, 77, 79, 76],
-		["w08", "Riley Ward", "PF", 22, 73, 74, 77],
+		["w01", "Isaiah Cole", "PG", 18, 86, 89, 78, 2, 86, 90, 90, "SR"],
+		["w02", "Jamal Price", "SG", 17, 87, 90, 79, 7, 92, 81, 86, "JR"],
+		["w03", "Luca Hayes", "SF", 17, 81, 82, 80, 12, 82, 78, 83, "JR"],
+		["w04", "Grant Wallace", "PF", 18, 83, 80, 86, 21, 77, 74, 85, "SR"],
+		["w05", "Owen Foster", "C", 18, 84, 78, 91, 33, 74, 71, 83, "SR"],
+		["w06", "Micah Ross", "PG", 16, 76, 78, 72, 3, 75, 80, 84, "SO"],
+		["w07", "Devon Scott", "SF", 16, 77, 79, 76, 15, 79, 75, 82, "SO"],
+		["w08", "Riley Ward", "PF", 15, 74, 74, 77, 25, 72, 69, 80, "FR"],
 	])
 	_add_roster(outlaws, [
-		["o01", "Tyrese Young", "PG", 24, 85, 89, 72],
-		["o02", "Cameron Bell", "SG", 29, 82, 84, 77],
-		["o03", "Ethan James", "SF", 27, 86, 87, 80],
-		["o04", "Malik Green", "PF", 25, 83, 82, 85],
-		["o05", "Victor Stone", "C", 30, 88, 82, 95],
-		["o06", "Avery Hill", "PG", 21, 74, 77, 68],
-		["o07", "Samir Davis", "SF", 23, 76, 79, 73],
-		["o08", "Parker Cruz", "C", 26, 75, 71, 83],
+		["o01", "Tyrese Young", "PG", 17, 85, 88, 77, 0, 85, 89, 91, "JR"],
+		["o02", "Cameron Bell", "SG", 18, 83, 85, 80, 8, 86, 79, 84, "SR"],
+		["o03", "Ethan James", "SF", 18, 86, 87, 83, 10, 87, 82, 88, "SR"],
+		["o04", "Malik Green", "PF", 17, 84, 82, 86, 24, 79, 76, 87, "JR"],
+		["o05", "Victor Stone", "C", 18, 88, 82, 94, 55, 76, 73, 85, "SR"],
+		["o06", "Avery Hill", "PG", 15, 75, 77, 70, 6, 74, 79, 83, "FR"],
+		["o07", "Samir Davis", "SF", 16, 77, 79, 74, 13, 78, 75, 81, "SO"],
+		["o08", "Parker Cruz", "C", 17, 76, 72, 83, 44, 68, 66, 79, "JR"],
 	])
 	teams = [pioneers, waves, outlaws]
 	user_team = pioneers
 
 func _add_roster(team: Team, player_data: Array) -> void:
 	for row in player_data:
-		team.roster.append(Player.new(row[0], row[1], row[2], row[3], row[4], row[5], row[6]))
+		team.roster.append(Player.new(
+			row[0], row[1], row[2], row[3], row[4], row[5], row[6],
+			row[7], row[8], row[9], row[10], row[11]
+		))

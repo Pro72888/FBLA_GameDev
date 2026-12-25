@@ -33,7 +33,7 @@ func _ready() -> void:
 		header.add_child(cell)
 	rows.add_child(header)
 	var divider := HSeparator.new()
-	divider.modulate = Color("#34454a")
+	divider.modulate = UI.BORDER
 	rows.add_child(divider)
 	for player in team.roster:
 		var row := _row()

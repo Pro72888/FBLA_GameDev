@@ -15,7 +15,7 @@ func _ready() -> void:
 		return
 
 	UI.add_heading(body, "Final box score", "%s  /  Game %02d" % [GameSession.user_team.name, GameSession.games_played])
-	var score_panel := UI.make_panel(Color("#1b2b31"))
+	var score_panel := UI.make_panel(Color("#20232C"), UI.ACCENT, 10)
 	body.add_child(score_panel)
 	var score_row := HBoxContainer.new()
 	score_row.add_theme_constant_override("separation", 20)

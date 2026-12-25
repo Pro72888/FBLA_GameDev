@@ -20,7 +20,7 @@ func _ready() -> void:
 	feature_row.add_theme_constant_override("separation", 14)
 	body.add_child(feature_row)
 
-	var next_panel := UI.make_panel(Color("#1b2b31"))
+	var next_panel := UI.make_panel(Color("#20232C"), UI.ACCENT, 10, true)
 	next_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	feature_row.add_child(next_panel)
 	var next_body := UI.panel_body(next_panel, 22)
