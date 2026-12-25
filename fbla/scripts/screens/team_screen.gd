@@ -195,16 +195,26 @@ func _build_player_card(player: Player, is_starter: bool) -> PanelContainer:
 			_select_player(player, true)
 	)
 	card.mouse_entered.connect(func() -> void:
+		if not is_instance_valid(card):
+			return
 		if selected_player == null or selected_player.id != player.id:
-			var st := card.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-			st.border_color = UI.ACCENT_BRIGHT
-			card.add_theme_stylebox_override("panel", st)
+			var base_st: StyleBox = card.get_theme_stylebox("panel")
+			if base_st != null:
+				var st: StyleBoxFlat = base_st.duplicate() as StyleBoxFlat
+				if st != null:
+					st.border_color = UI.ACCENT_BRIGHT
+					card.add_theme_stylebox_override("panel", st)
 	)
 	card.mouse_exited.connect(func() -> void:
+		if not is_instance_valid(card):
+			return
 		if selected_player == null or selected_player.id != player.id:
-			var st := card.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-			st.border_color = UI.BORDER
-			card.add_theme_stylebox_override("panel", st)
+			var base_st: StyleBox = card.get_theme_stylebox("panel")
+			if base_st != null:
+				var st: StyleBoxFlat = base_st.duplicate() as StyleBoxFlat
+				if st != null:
+					st.border_color = UI.BORDER
+					card.add_theme_stylebox_override("panel", st)
 	)
 
 	var inner := UI.panel_body(card, 14 if is_starter else 12)
@@ -400,7 +410,7 @@ func _draw_team_logo(ci: Control) -> void:
 		c + Vector2(-r * 0.88, -r * 0.55),
 	])
 	ci.draw_colored_polygon(shield, UI.ACCENT_DARK)
-	var border_pts := shield.duplicate()
+	var border_pts: PackedVector2Array = shield.duplicate()
 	border_pts.append(shield[0])
 	ci.draw_polyline(border_pts, UI.ACCENT, 2.5, true)
 	Art.draw_crown_emblem(ci, c + Vector2(0, -r * 0.22), r * 0.95, UI.ACCENT, 1.0)
@@ -410,8 +420,8 @@ func _draw_radar(ci: Control, player: Player) -> void:
 	var c := ci.size * 0.5
 	var max_r := minf(ci.size.x, ci.size.y) * 0.36
 	# Concentric diamonds
-	for ring in [0.33, 0.66, 1.0]:
-		var rr := max_r * ring
+	for ring: float in [0.33, 0.66, 1.0]:
+		var rr: float = max_r * ring
 		var pts := PackedVector2Array([
 			c + Vector2(0, -rr),
 			c + Vector2(rr, 0),
@@ -436,7 +446,7 @@ func _draw_radar(ci: Control, player: Player) -> void:
 		c + Vector2(-s_def, 0),
 	])
 	ci.draw_colored_polygon(ppts, Color(1.0, 0.42, 0.0, 0.32))
-	var outline := ppts.duplicate()
+	var outline: PackedVector2Array = ppts.duplicate()
 	outline.append(ppts[0])
 	ci.draw_polyline(outline, UI.ACCENT, 2.2, true)
 	for pt in ppts:
