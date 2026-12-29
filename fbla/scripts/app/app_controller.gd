@@ -8,10 +8,15 @@ const MENU_SCENE := "res://scenes/screens/main_menu_screen.tscn"
 const MATCH_SCENE := "res://scenes/screens/match_screen.tscn"
 const TEAM_SCENE := "res://scenes/screens/team_screen.tscn"
 
+const TRAINING_SCENE := "res://scenes/screens/training_screen.tscn"
+const RECRUITING_SCENE := "res://scenes/screens/recruiting_screen.tscn"
+
 const SHELL_SCENES := {
 	"Dashboard": "res://scenes/screens/dashboard_screen.tscn",
 	"Players": "res://scenes/screens/players_screen.tscn",
 	"Team": "res://scenes/screens/team_screen.tscn",
+	"Training": "res://scenes/screens/training_screen.tscn",
+	"Recruiting": "res://scenes/screens/recruiting_screen.tscn",
 	"Statistics": "res://scenes/screens/statistics_screen.tscn",
 	"Game Center": "res://scenes/screens/game_setup_screen.tscn",
 	"Box Score": "res://scenes/screens/box_score_screen.tscn",
@@ -87,10 +92,20 @@ func _show_main_menu() -> void:
 
 func _on_menu_action(action: String) -> void:
 	match action:
+		"Start Career":
+			GameSession.start_new_career(true)
+			_open_front_office("Dashboard")
+		"Continue Career":
+			GameSession.load_career()
+			_open_front_office("Dashboard")
 		"Match":
 			_show_match()
 		"Team Management":
 			_show_team_management()
+		"Training Center":
+			_show_standalone(TRAINING_SCENE)
+		"Recruiting":
+			_show_standalone(RECRUITING_SCENE)
 		"Front Office":
 			_open_front_office("Dashboard")
 		"Main Menu":
@@ -100,6 +115,15 @@ func _on_menu_action(action: String) -> void:
 		_:
 			if SHELL_SCENES.has(action):
 				_open_front_office(action)
+
+func _show_standalone(scene_path: String) -> void:
+	var packed := load(scene_path) as PackedScene
+	if packed == null:
+		return
+	var view := packed.instantiate() as Control
+	view.set("standalone_mode", true)
+	view.navigate_requested.connect(_on_menu_action)
+	_swap_view(view, true)
 
 func _show_match() -> void:
 	var packed := load(MATCH_SCENE) as PackedScene

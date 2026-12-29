@@ -4,6 +4,7 @@ signal navigate_requested(screen_name: String)
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Art = preload("res://scripts/components/court_art.gd")
+const PArt = preload("res://scripts/components/player_art.gd")
 
 var team: Team
 var selected_player: Player = null
@@ -61,7 +62,9 @@ func _build_ui() -> void:
 	var school_tag := UI.make_label("%s  ·  VARSITY BASKETBALL" % team.school_name.to_upper(), 11, UI.ACCENT, true)
 	title_col.add_child(school_tag)
 	title_col.add_child(UI.make_display_label(team.name.to_upper(), 30, UI.TEXT))
-	title_col.add_child(UI.make_label("RECORD  %d-%d   ·   %s, USA   ·   %d PLAYERS" % [team.wins, team.losses, team.city.to_upper(), team.roster.size()], 12, UI.MUTED, true))
+	title_col.add_child(UI.make_label("RECORD %d-%d  ·  CHEM %.0f%% (%s)  ·  MORALE %.0f  ·  INJ %d" % [
+		team.wins, team.losses, team.chemistry, team.chemistry_label(), team.average_morale(), team.injured_players().size()
+	], 12, UI.MUTED, true))
 
 	# Training points & Team OVR badge
 	var right_badges := HBoxContainer.new()
@@ -220,25 +223,23 @@ func _build_player_card(player: Player, is_starter: bool) -> PanelContainer:
 	var inner := UI.panel_body(card, 14 if is_starter else 12)
 	inner.add_theme_constant_override("separation", 8)
 
-	# Top row: Jersey badge + Name + Position + Overall
+	# Top row: Illustrated Portrait + Name + Position + Overall
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 10)
 	inner.add_child(top)
 
-	var jersey := UI.make_panel(UI.ACCENT if is_starter else UI.PANEL_ALT, UI.ACCENT_BRIGHT if is_starter else UI.BORDER, 8)
-	jersey.custom_minimum_size = Vector2(40, 40)
-	var jlbl := UI.make_display_label("%d" % player.jersey_number, 18, UI.TEXT)
-	jlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	jlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	jersey.add_child(jlbl)
-	top.add_child(jersey)
+	var port := Control.new()
+	port.custom_minimum_size = Vector2(44, 48)
+	port.draw.connect(func() -> void: PArt.draw_portrait(port, Rect2(Vector2.ZERO, port.size), player, true))
+	top.add_child(port)
 
 	var info := VBoxContainer.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.add_theme_constant_override("separation", 1)
 	top.add_child(info)
-	info.add_child(UI.make_label(player.full_name, 14 if is_starter else 13, UI.TEXT, true))
-	info.add_child(UI.make_label("%s  ·  %s  ·  #%d" % [player.position, player.year_label, player.jersey_number], 11, UI.MUTED, true))
+	var status_tag := "" if player.is_available() else " [INJ]"
+	info.add_child(UI.make_label(player.full_name + status_tag, 14 if is_starter else 13, UI.TEXT if player.is_available() else UI.CORAL, true))
+	info.add_child(UI.make_label("%s · %s · #%d · MOR %.0f · FAT %.0f%%" % [player.position, player.year_label, player.jersey_number, player.morale, player.fatigue], 10, UI.MUTED, true))
 
 	var ovr_col := UI.rating_color(player.overall)
 	var ovr_lbl := UI.make_display_label(str(player.overall), 24 if is_starter else 20, ovr_col)
@@ -292,33 +293,72 @@ func _render_detail_panel(player: Player) -> void:
 	for c in detail_body.get_children():
 		c.queue_free()
 
-	# Player header banner
+	# Player header banner with Illustrated Portrait
 	var top := HBoxContainer.new()
-	top.add_theme_constant_override("separation", 14)
+	top.add_theme_constant_override("separation", 12)
 	detail_body.add_child(top)
 
-	var num_badge := UI.make_panel(UI.ACCENT, UI.ACCENT_BRIGHT, 10, true)
-	num_badge.custom_minimum_size = Vector2(58, 58)
-	var nlbl := UI.make_display_label("#%d" % player.jersey_number, 24, UI.TEXT)
-	nlbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	nlbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	num_badge.add_child(nlbl)
-	top.add_child(num_badge)
+	var port := Control.new()
+	port.custom_minimum_size = Vector2(68, 76)
+	port.draw.connect(func() -> void: PArt.draw_portrait(port, Rect2(Vector2.ZERO, port.size), player, true))
+	top.add_child(port)
 
 	var name_col := VBoxContainer.new()
 	name_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_col.alignment = BoxContainer.ALIGNMENT_CENTER
-	name_col.add_theme_constant_override("separation", 2)
+	name_col.add_theme_constant_override("separation", 3)
 	top.add_child(name_col)
-	name_col.add_child(UI.make_display_label(player.full_name.to_upper(), 20, UI.TEXT))
+	name_col.add_child(UI.make_display_label(player.full_name.to_upper(), 18, UI.TEXT))
 	var tag_row := HBoxContainer.new()
 	tag_row.add_theme_constant_override("separation", 6)
-	tag_row.add_child(UI.make_pill(player.position, UI.ACCENT_DARK, UI.ACCENT, 10))
-	tag_row.add_child(UI.make_pill("%s  ·  AGE %d" % [player.year_label, player.age], UI.PANEL_ALT, UI.MUTED, 10))
+	tag_row.add_child(UI.make_pill("#%d %s" % [player.jersey_number, player.position], UI.ACCENT_DARK, UI.ACCENT, 10))
+	tag_row.add_child(UI.make_pill("%s · %s · POT %d" % [player.year_label, player.height_formatted(), player.potential], UI.PANEL_ALT, UI.MUTED, 10))
 	name_col.add_child(tag_row)
+	name_col.add_child(UI.make_label("%s  ·  %s" % [player.archetype, player.personality], 10, UI.ACCENT_BRIGHT, true))
 
-	var ovr_big := UI.make_display_label(str(player.overall), 34, UI.ACCENT)
+	var ovr_big := UI.make_display_label(str(player.overall), 32, UI.ACCENT)
 	top.add_child(ovr_big)
+
+	# Morale, Fatigue & Lineup Swap bar
+	var status_row := HBoxContainer.new()
+	status_row.add_theme_constant_override("separation", 8)
+	detail_body.add_child(status_row)
+	status_row.add_child(UI.make_pill("MORALE: %s (%.0f)" % [player.morale_label(), player.morale], UI.PANEL_ALT, UI.SUCCESS if player.morale >= 75.0 else (UI.CORAL if player.morale < 50.0 else UI.GOLD), 10))
+	status_row.add_child(UI.make_pill("FATIGUE: %.0f%%" % player.fatigue, UI.PANEL_ALT, UI.CORAL if player.fatigue >= 65.0 else UI.TEXT, 10))
+
+	if player.injury_status != "Healthy":
+		detail_body.add_child(UI.make_pill("INJURY: %s (%s · %d gm)" % [player.injury_name, player.injury_status, player.recovery_games], Color("#3D1215"), UI.CORAL, 10))
+
+	var idx := team.roster.find(player)
+	var is_starter := idx >= 0 and idx < 5
+	var swap_btn := UI.make_button("MOVE TO BENCH" if is_starter else "PROMOTE TO STARTING 5", not is_starter, 34)
+	swap_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		if is_starter and team.roster.size() > 5:
+			team.swap_roster_slots(idx, 5)
+		elif not is_starter and idx >= 5:
+			MoraleManager.apply_coach_action(team, player, "make_starter")
+		team_ovr_label.text = "%.0f" % team.starting_five_rating()
+		_populate_cards()
+		_render_detail_panel(player)
+	)
+	detail_body.add_child(swap_btn)
+
+	# Coach Morale / Role Actions
+	var coach_row := HBoxContainer.new()
+	coach_row.add_theme_constant_override("separation", 6)
+	detail_body.add_child(coach_row)
+	for act in [["ENCOURAGE", "encourage"], ["PROMISE START", "promise_starter"], ["REST DAY", "rest"]]:
+		var ab := UI.make_button(String(act[0]), false, 30)
+		ab.add_theme_font_size_override("font_size", 10)
+		var aid := String(act[1])
+		ab.pressed.connect(func() -> void:
+			AudioManager.play("notify")
+			MoraleManager.apply_coach_action(team, player, aid)
+			_populate_cards()
+			_render_detail_panel(player)
+		)
+		coach_row.add_child(ab)
 
 	var sep := ColorRect.new()
 	sep.custom_minimum_size = Vector2(0, 1)

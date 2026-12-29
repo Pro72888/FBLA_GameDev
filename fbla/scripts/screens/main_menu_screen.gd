@@ -120,27 +120,72 @@ func _build_ui() -> void:
 	gap.custom_minimum_size = Vector2(0, 14)
 	menu_stack.add_child(gap)
 
-	# Prominent PLAY button
-	var play_btn := UI.make_button("▶   PLAY MATCH", true, 58)
-	play_btn.add_theme_font_size_override("font_size", 19)
-	play_btn.pressed.connect(func() -> void: action_requested.emit("Match"))
+	# Prominent PLAY / CAREER buttons
+	var play_btn := UI.make_button("▶   PLAY MATCH", true, 54)
+	play_btn.add_theme_font_size_override("font_size", 18)
+	play_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Match")
+	)
 	menu_stack.add_child(play_btn)
 
-	# Team Management button
-	var team_btn := UI.make_button("TEAM MANAGEMENT", false, 48)
-	team_btn.pressed.connect(func() -> void: action_requested.emit("Team Management"))
-	menu_stack.add_child(team_btn)
+	var career_row := HBoxContainer.new()
+	career_row.add_theme_constant_override("separation", 10)
+	menu_stack.add_child(career_row)
+
+	var start_career_btn := UI.make_button("START CAREER", false, 44)
+	start_career_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Start Career")
+	)
+	career_row.add_child(start_career_btn)
+
+	var cont_btn := UI.make_button("CONTINUE CAREER", false, 44)
+	cont_btn.disabled = not SaveManager.has_save()
+	cont_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Continue Career")
+	)
+	career_row.add_child(cont_btn)
+
+	var mgmt_row := HBoxContainer.new()
+	mgmt_row.add_theme_constant_override("separation", 10)
+	menu_stack.add_child(mgmt_row)
+
+	var team_btn := UI.make_button("TEAM", false, 44)
+	team_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Team Management")
+	)
+	mgmt_row.add_child(team_btn)
+
+	var train_btn := UI.make_button("TRAINING", false, 44)
+	train_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Training Center")
+	)
+	mgmt_row.add_child(train_btn)
+
+	var rec_btn := UI.make_button("RECRUITING", false, 44)
+	rec_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Recruiting")
+	)
+	mgmt_row.add_child(rec_btn)
 
 	# Settings & Exit row
 	var sub_row := HBoxContainer.new()
 	sub_row.add_theme_constant_override("separation", 12)
 	menu_stack.add_child(sub_row)
 
-	var settings_btn := UI.make_button("SETTINGS", false, 46)
-	settings_btn.pressed.connect(_open_settings)
+	var settings_btn := UI.make_button("SETTINGS", false, 42)
+	settings_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		_open_settings()
+	)
 	sub_row.add_child(settings_btn)
 
-	var exit_btn := UI.make_button("EXIT", false, 46)
+	var exit_btn := UI.make_button("EXIT", false, 42)
 	exit_btn.pressed.connect(func() -> void: get_tree().quit())
 	sub_row.add_child(exit_btn)
 

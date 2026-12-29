@@ -4,6 +4,7 @@ signal navigate_requested(screen_name: String)
 
 const UI = preload("res://scripts/ui/ui_kit.gd")
 const Art = preload("res://scripts/components/court_art.gd")
+const PArt = preload("res://scripts/components/player_art.gd")
 
 enum Phase { PLAYING, PASSING, SHOOTING, SCORE_FREEZE, GAME_OVER }
 enum PossStage { BRING_UP, CALL_PLAY, RUN_PLAY }
@@ -95,6 +96,11 @@ var strat_buttons: Dictionary = {}
 var def_buttons: Dictionary = {}
 var final_overlay: Control
 var final_body: VBoxContainer
+var modal_overlay: Control
+var modal_body: VBoxContainer
+var sub_out_idx: int = 0
+var crowd_cheer := 0.0
+var event_cooldown := 14.0
 
 func _ready() -> void:
 	rng.randomize()
@@ -113,7 +119,9 @@ func _init_agents() -> void:
 	box_home.clear()
 	box_away.clear()
 
-	var h_starters := home_team.starters()
+	var h_starters := home_team.available_starters()
+	if h_starters.size() < 5:
+		h_starters = home_team.starters()
 	var a_starters := away_team.starters()
 	var h_starts := [Vector2(0.38, 0.50), Vector2(0.30, 0.20), Vector2(0.30, 0.80), Vector2(0.20, 0.34), Vector2(0.18, 0.66)]
 	var a_starts := [Vector2(0.62, 0.50), Vector2(0.70, 0.20), Vector2(0.70, 0.80), Vector2(0.80, 0.34), Vector2(0.82, 0.66)]
@@ -152,6 +160,7 @@ func _init_agents() -> void:
 
 func _empty_box(p: Player) -> Dictionary:
 	return {
+		"player_id": p.id,
 		"player_name": p.full_name,
 		"position": p.position,
 		"points": 0,
@@ -367,7 +376,23 @@ func _build_ui() -> void:
 		b.pressed.connect(func() -> void: _issue_coach_command(key))
 		coach_row.add_child(b)
 
+	var sep3 := VSeparator.new()
+	coach_row.add_child(sep3)
+
+	var sub_btn := UI.make_button("SUBS", false, 34)
+	sub_btn.add_theme_font_size_override("font_size", 11)
+	sub_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	sub_btn.pressed.connect(_open_sub_modal)
+	coach_row.add_child(sub_btn)
+
+	var to_btn := UI.make_button("TIMEOUT", false, 34)
+	to_btn.add_theme_font_size_override("font_size", 11)
+	to_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	to_btn.pressed.connect(_call_timeout)
+	coach_row.add_child(to_btn)
+
 	_build_final_overlay()
+	_build_modal_overlay()
 
 func _build_final_overlay() -> void:
 	final_overlay = Control.new()
@@ -449,6 +474,7 @@ func _process(delta: float) -> void:
 	hoop_flash_right = maxf(0.0, hoop_flash_right - raw_dt * 1.8)
 	score_flash_home = maxf(0.0, score_flash_home - raw_dt * 2.2)
 	score_flash_away = maxf(0.0, score_flash_away - raw_dt * 2.2)
+	crowd_cheer = maxf(0.0, crowd_cheer - raw_dt * 1.2)
 	poss_home_dot.visible = possession_home and phase != Phase.GAME_OVER
 	poss_away_dot.visible = not possession_home and phase != Phase.GAME_OVER
 
@@ -461,6 +487,20 @@ func _process(delta: float) -> void:
 	if coach_cmd_timer <= 0.0:
 		coach_command = ""
 	last_pass_timer = maxf(0.0, last_pass_timer - dt)
+	event_cooldown -= dt
+
+	# Accumulate slight fatigue on active players & check rare injury/coaching events
+	for a in home_agents:
+		var p: Player = a.player
+		p.fatigue = clampf(p.fatigue + dt * 0.22 * (1.15 - float(p.stamina) * 0.004), 0.0, 100.0)
+	if event_cooldown <= 0.0 and phase == Phase.PLAYING:
+		event_cooldown = 16.0
+		var check_idx := rng.randi_range(0, home_agents.size() - 1)
+		var cand: Player = home_agents[check_idx].player
+		var inj := InjuryManager.roll_in_game_injury(cand, rng)
+		if not inj.is_empty():
+			_trigger_injury_modal(check_idx, inj)
+			return
 
 	# Game & shot clock
 	if phase != Phase.SCORE_FREEZE:
@@ -482,6 +522,7 @@ func _process(delta: float) -> void:
 	court_canvas.queue_redraw()
 
 func _advance_quarter() -> void:
+	AudioManager.play("buzzer")
 	if quarter < 4:
 		quarter += 1
 		quarter_lbl.text = "Q%d" % quarter
@@ -500,12 +541,13 @@ func _advance_quarter() -> void:
 
 func _finish_game() -> void:
 	phase = Phase.GAME_OVER
+	AudioManager.play("cheer" if home_score > away_score else "buzzer")
 	var h_box: Array[Dictionary] = []
 	var a_box: Array[Dictionary] = []
-	for p in home_team.starters():
-		h_box.append(box_home[p.id])
-	for p in away_team.starters():
-		a_box.append(box_away[p.id])
+	for pid in box_home:
+		h_box.append(box_home[pid])
+	for pid in box_away:
+		a_box.append(box_away[pid])
 	var result := {
 		"home_team_id": home_team.id,
 		"home_team_name": home_team.name,
@@ -822,6 +864,30 @@ func _start_pass(is_home: bool) -> void:
 	flight_target = team_list[pass_to_idx].pos
 	flight_duration = clampf(flight_start.distance_to(flight_target) * 1.15, 0.28, 0.60)
 	flight_t = 0.0
+	AudioManager.play("pass")
+
+	# Check steal chance based on defender stealing & team chemistry
+	var def_list := away_agents if is_home else home_agents
+	var best_steal := 70
+	var thief_idx := 0
+	for i in range(def_list.size()):
+		var dp: Player = def_list[i].player
+		if dp.stealing > best_steal:
+			best_steal = dp.stealing
+			thief_idx = i
+	var chem_bonus := ChemistryManager.passing_bonus(home_team if is_home else away_team)
+	var steal_prob := clampf((float(best_steal) - float(passer.passing) * chem_bonus) * 0.0025 + 0.025, 0.015, 0.11)
+	if rng.randf() < steal_prob:
+		var thief: Player = def_list[thief_idx].player
+		var rbdict := box_away if is_home else box_home
+		if rbdict.has(thief.id):
+			rbdict[thief.id].steals = int(rbdict[thief.id].steals) + 1
+		_set_ticker("STEAL! #%d %s picks off the pass!" % [thief.jersey_number, thief.last_name()])
+		floating_texts.append({"pos": def_list[thief_idx].pos + Vector2(0, -0.05), "text": "STEAL!", "color": UI.GOLD, "life": 0.0, "max_life": 1.0})
+		_switch_possession(not is_home)
+		ball_holder_idx = thief_idx
+		return
+
 	phase = Phase.PASSING
 
 func _start_shot(is_home: bool) -> void:
@@ -845,12 +911,13 @@ func _start_shot(is_home: bool) -> void:
 			defender = d.player
 
 	var base_pct := 0.48 if shot_points == 2 else 0.37
-	base_pct += (float(shooter.shooting) - 78.0) * 0.008
+	var shooter_attr := shooter.three_point if shot_points == 3 else shooter.mid_range
+	base_pct += (float(shooter_attr) * shooter.effective_multiplier() - 78.0) * 0.008
 	base_pct -= maxf(0.0, (0.095 - min_def_dist)) * 1.4
-	base_pct -= (float(defender.defense) - 80.0) * 0.003
+	base_pct -= (float(defender.perimeter_defense if shot_points == 3 else defender.interior_defense) - 80.0) * 0.003
 	if is_home and coach_command == "shoot":
 		base_pct += 0.07
-	shot_will_score = rng.randf() < clampf(base_pct, 0.20, 0.80)
+	shot_will_score = rng.randf() < clampf(base_pct, 0.18, 0.82)
 	shot_shooter_id = shooter.id
 	shot_assister_id = last_passer_id if (last_pass_timer > 0.0 and last_passer_id != shooter.id) else ""
 
@@ -859,6 +926,7 @@ func _start_shot(is_home: bool) -> void:
 	flight_duration = clampf(dist * 1.35, 0.42, 0.78)
 	flight_t = 0.0
 	phase = Phase.SHOOTING
+	AudioManager.play("shoot")
 	_set_ticker("#%d %s launches a %dPT shot!" % [shooter.jersey_number, shooter.last_name(), shot_points])
 
 func _resolve_shot() -> void:
@@ -884,9 +952,13 @@ func _resolve_shot() -> void:
 			bdict[shot_assister_id].assists = int(bdict[shot_assister_id].assists) + 1
 		var shooter_line: Dictionary = bdict[shot_shooter_id]
 		_set_ticker("SWISH! %s scores +%d (%s %d – %d %s)" % [String(shooter_line.player_name), shot_points, home_team.abbreviation, home_score, away_score, away_team.abbreviation])
+		AudioManager.play("swish")
+		if shot_points == 3:
+			AudioManager.play("cheer")
+		crowd_cheer = 1.0 if shot_points == 3 else 0.65
 		floating_texts.append({
 			"pos": hoop + Vector2(0, -0.05),
-			"text": "+%d!" % shot_points,
+			"text": "THREE!" if shot_points == 3 else "+%d!" % shot_points,
 			"color": UI.ACCENT if is_home else Color("#5CC0FF"),
 			"life": 0.0,
 			"max_life": 1.1,
@@ -895,6 +967,7 @@ func _resolve_shot() -> void:
 		phase = Phase.SCORE_FREEZE
 		phase_timer = 0.95
 	else:
+		AudioManager.play("rim")
 		_set_ticker("OFF THE RIM — Rebound!")
 		floating_texts.append({
 			"pos": hoop + Vector2(0, -0.04),
@@ -1033,6 +1106,15 @@ func _on_court_draw() -> void:
 		cw = ch * 1.88
 	var rect := Rect2((vs.x - cw) * 0.5, (vs.y - ch) * 0.5, cw, ch)
 
+	# Draw subtle bleachers & animated crowd along top and bottom sidelines
+	var crowd_cols := [UI.ACCENT, Color("#2878D0"), Color("#E2E6EE"), Color("#5C6475")]
+	for row_y in [rect.position.y - 10.0, rect.position.y + rect.size.y + 10.0]:
+		for cx_i in range(32):
+			var px := rect.position.x + (float(cx_i) + 0.5) * (rect.size.x / 32.0)
+			var bounce := absf(sin(anim_time * (6.0 if crowd_cheer > 0.1 else 1.8) + float(cx_i) * 0.7)) * (4.5 * crowd_cheer + 1.0)
+			var cc: Color = crowd_cols[cx_i % crowd_cols.size()]
+			court_canvas.draw_circle(Vector2(px, row_y - bounce), 3.6, Color(cc.r, cc.g, cc.b, 0.55 + crowd_cheer * 0.35))
+
 	# Draw dark hardwood court
 	Art.draw_court_outline(
 		court_canvas,
@@ -1086,8 +1168,9 @@ func _on_court_draw() -> void:
 		var col: Color = ft.color
 		court_canvas.draw_string(font, sp + Vector2(-110, 0), String(ft.text), HORIZONTAL_ALIGNMENT_CENTER, 220, 18, Color(col.r, col.g, col.b, 1.0 - t))
 
-func _draw_team_agents(rect: Rect2, agents: Array[Dictionary], is_home: bool, jersey_col: Color, rim_col: Color, radius: float) -> void:
+func _draw_team_agents(rect: Rect2, agents: Array[Dictionary], is_home: bool, _jersey_col: Color, _rim_col: Color, radius: float) -> void:
 	var font := UI.font_bold()
+	var on_offense := (is_home and possession_home) or (not is_home and not possession_home)
 	for i in range(agents.size()):
 		var a: Dictionary = agents[i]
 		var p: Player = a.player
@@ -1095,26 +1178,161 @@ func _draw_team_agents(rect: Rect2, agents: Array[Dictionary], is_home: bool, je
 		var bob := sin(float(a.stride)) * 1.4
 		sp.y += bob
 		var has_ball := phase == Phase.PLAYING and ((is_home and ball_holder_home) or (not is_home and not ball_holder_home)) and i == ball_holder_idx
+		var spd := (a.vel as Vector2).length()
+		var anim_state := "idle"
+		if phase == Phase.SCORE_FREEZE and on_offense:
+			anim_state = "celebrate"
+		elif phase == Phase.SHOOTING and on_offense and i == ball_holder_idx:
+			anim_state = "shoot"
+		elif has_ball:
+			anim_state = "dribble"
+		elif not on_offense:
+			anim_state = "defend" if spd < 0.14 else "run"
+		elif spd > 0.04:
+			anim_state = "run"
 
-		# Contact shadow
-		court_canvas.draw_circle(sp + Vector2(2, 4), radius * 1.02, Color(0, 0, 0, 0.42))
+		PArt.draw_court_player(court_canvas, sp, radius, p, is_home, float(a.facing), float(a.stride), has_ball, anim_state, font, anim_time)
 
-		# Glowing active ball-handler ring
-		if has_ball:
-			var pulse := 1.24 + 0.14 * sin(anim_time * 8.0)
-			court_canvas.draw_arc(sp, radius * pulse, 0.0, TAU, 32, Color(rim_col.r, rim_col.g, rim_col.b, 0.85), 2.5, true)
+func _build_modal_overlay() -> void:
+	modal_overlay = Control.new()
+	modal_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_overlay.visible = false
+	add_child(modal_overlay)
 
-		# Subtle facing indicator nose
-		var fwd := Vector2.from_angle(float(a.facing))
-		court_canvas.draw_circle(sp + fwd * radius * 0.85, radius * 0.30, rim_col)
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.03, 0.05, 0.78)
+	modal_overlay.add_child(dim)
 
-		# Jersey disc
-		court_canvas.draw_circle(sp, radius, jersey_col.darkened(0.28))
-		court_canvas.draw_circle(sp, radius * 0.86, jersey_col)
-		court_canvas.draw_arc(sp, radius, 0.0, TAU, 28, rim_col, 1.8, true)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	modal_overlay.add_child(center)
 
-		# Jersey number
-		court_canvas.draw_string(font, sp + Vector2(-radius, radius * 0.34), "%d" % p.jersey_number, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, int(radius * 0.82), UI.TEXT)
+	var card := UI.make_glass_panel(UI.ACCENT, 14, true)
+	card.custom_minimum_size = Vector2(540, 0)
+	center.add_child(card)
+	modal_body = UI.panel_body(card, 22)
 
-		# Compact last-name tag underneath
-		court_canvas.draw_string(font, sp + Vector2(-38, radius + 12), p.last_name(), HORIZONTAL_ALIGNMENT_CENTER, 76, 9, Color(1.0, 1.0, 1.0, 0.72))
+func _open_sub_modal() -> void:
+	if phase == Phase.GAME_OVER:
+		return
+	paused = true
+	pause_btn.text = "RESUME"
+	AudioManager.play("click")
+	_render_sub_modal()
+	modal_overlay.visible = true
+
+func _render_sub_modal() -> void:
+	for ch in modal_body.get_children():
+		ch.queue_free()
+	modal_body.add_child(UI.make_display_label("SUBSTITUTIONS", 22, UI.TEXT))
+	modal_body.add_child(UI.make_label("Select an active player to sub out, then choose a bench replacement:", 12, UI.MUTED))
+
+	var active_row := HBoxContainer.new()
+	active_row.add_theme_constant_override("separation", 6)
+	modal_body.add_child(active_row)
+	for i in range(home_agents.size()):
+		var p: Player = home_agents[i].player
+		var b := UI.make_button("#%d %s\n%.0f%%" % [p.jersey_number, p.last_name(), p.fatigue], i == sub_out_idx, 46)
+		b.add_theme_font_size_override("font_size", 10)
+		var idx := i
+		b.pressed.connect(func() -> void:
+			sub_out_idx = idx
+			_render_sub_modal()
+		)
+		active_row.add_child(b)
+
+	modal_body.add_child(UI.make_label("AVAILABLE BENCH", 11, UI.ACCENT, true))
+	var bench_players := home_team.available_bench()
+	if bench_players.is_empty():
+		modal_body.add_child(UI.make_label("No available bench players.", 12, UI.MUTED))
+	else:
+		for bp in bench_players:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			modal_body.add_child(row)
+			var port := Control.new()
+			port.custom_minimum_size = Vector2(36, 40)
+			var p_ref: Player = bp
+			port.draw.connect(func() -> void: PArt.draw_portrait(port, Rect2(Vector2.ZERO, port.size), p_ref, true))
+			row.add_child(port)
+			var lbl := UI.make_label("#%d %s (%s)  ·  OVR %d  ·  FAT %.0f%%" % [bp.jersey_number, bp.full_name, bp.position, bp.overall, bp.fatigue], 12, UI.TEXT, true)
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lbl)
+			var sub_b := UI.make_button("SUB IN", true, 32)
+			sub_b.custom_minimum_size = Vector2(88, 32)
+			sub_b.size_flags_horizontal = Control.SIZE_SHRINK_END
+			sub_b.pressed.connect(func() -> void: _perform_sub(sub_out_idx, p_ref))
+			row.add_child(sub_b)
+
+	var close_b := UI.make_button("RESUME MATCH", false, 38)
+	close_b.pressed.connect(func() -> void:
+		modal_overlay.visible = false
+		paused = false
+		pause_btn.text = "PAUSE"
+	)
+	modal_body.add_child(close_b)
+
+func _perform_sub(out_idx: int, in_player: Player) -> void:
+	if out_idx < 0 or out_idx >= home_agents.size() or in_player == null:
+		return
+	var out_player: Player = home_agents[out_idx].player
+	var r_out := home_team.roster.find(out_player)
+	var r_in := home_team.roster.find(in_player)
+	if r_out >= 0 and r_in >= 0:
+		home_team.swap_roster_slots(r_out, r_in)
+	home_agents[out_idx].player = in_player
+	if not box_home.has(in_player.id):
+		box_home[in_player.id] = _empty_box(in_player)
+	AudioManager.play("notify")
+	_set_ticker("SUBSTITUTION: #%d %s checks in for #%d %s." % [in_player.jersey_number, in_player.last_name(), out_player.jersey_number, out_player.last_name()])
+	modal_overlay.visible = false
+	paused = false
+	pause_btn.text = "PAUSE"
+
+func _call_timeout() -> void:
+	if phase == Phase.GAME_OVER:
+		return
+	AudioManager.play("buzzer")
+	for a in home_agents:
+		var p: Player = a.player
+		p.fatigue = maxf(0.0, p.fatigue - 10.0)
+	_set_ticker("TIMEOUT %s — Players recover stamina (-10%% Fatigue)!" % home_team.abbreviation)
+	floating_texts.append({"pos": Vector2(0.5, 0.45), "text": "TIMEOUT!", "color": UI.GOLD, "life": 0.0, "max_life": 1.2})
+
+func _trigger_injury_modal(agent_idx: int, inj: Dictionary) -> void:
+	paused = true
+	pause_btn.text = "RESUME"
+	AudioManager.play("notify")
+	var p: Player = inj.player
+	var sev := String(inj.severity)
+	for ch in modal_body.get_children():
+		ch.queue_free()
+	modal_body.add_child(UI.make_display_label("PLAYER INJURY", 22, UI.CORAL))
+	modal_body.add_child(UI.make_label("%s #%d suffered a %s (%s)." % [p.full_name, p.jersey_number, String(inj.injury_name), sev], 13, UI.TEXT, true))
+
+	if sev == "Minor":
+		var keep_b := UI.make_button("KEEP %s IN GAME (Minor penalty)" % p.last_name(), false, 38)
+		keep_b.pressed.connect(func() -> void:
+			modal_overlay.visible = false
+			paused = false
+			pause_btn.text = "PAUSE"
+		)
+		modal_body.add_child(keep_b)
+
+	var bench_players := home_team.available_bench()
+	for bp in bench_players:
+		var p_ref: Player = bp
+		var rep_b := UI.make_button("SUB IN #%d %s (%s · OVR %d)" % [bp.jersey_number, bp.last_name(), bp.position, bp.overall], true, 38)
+		rep_b.pressed.connect(func() -> void: _perform_sub(agent_idx, p_ref))
+		modal_body.add_child(rep_b)
+
+	if bench_players.is_empty() and sev != "Minor":
+		var cont_b := UI.make_button("CONTINUE", true, 38)
+		cont_b.pressed.connect(func() -> void:
+			modal_overlay.visible = false
+			paused = false
+			pause_btn.text = "PAUSE"
+		)
+		modal_body.add_child(cont_b)
+	modal_overlay.visible = true
