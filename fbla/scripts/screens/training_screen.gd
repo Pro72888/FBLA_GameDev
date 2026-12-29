@@ -82,11 +82,19 @@ func _build_ui() -> void:
 		)
 		hrow.add_child(back_btn)
 
-	# Main 3-column split: Roster Select | Drill & Intensity | Animated Practice & Results
+	# Main 3-column split inside a ScrollContainer so nothing is ever cut off
+	var main_scroll := ScrollContainer.new()
+	main_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	main_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	main_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	body.add_child(main_scroll)
+
 	var split := HBoxContainer.new()
+	split.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_theme_constant_override("separation", 14)
-	body.add_child(split)
+	main_scroll.add_child(split)
 
 	# Col 1: Roster selection
 	var roster_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
@@ -119,11 +127,26 @@ func _build_ui() -> void:
 	scroll.add_child(roster_list)
 	_populate_roster()
 
-	# Col 2: Category & Intensity
+	# Col 2: Category & Intensity (scrollable)
 	var drill_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
-	drill_panel.custom_minimum_size = Vector2(310, 0)
+	drill_panel.custom_minimum_size = Vector2(300, 0)
+	drill_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(drill_panel)
-	var d_body := UI.panel_body(drill_panel, 14)
+	var drill_scroll := ScrollContainer.new()
+	drill_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	drill_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	drill_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	drill_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	drill_panel.add_child(drill_scroll)
+	var dm := MarginContainer.new()
+	dm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		dm.add_theme_constant_override(s, 14)
+	drill_scroll.add_child(dm)
+	var d_body := VBoxContainer.new()
+	d_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_body.add_theme_constant_override("separation", 8)
+	dm.add_child(d_body)
 	d_body.add_child(UI.make_label("TRAINING CATEGORY", 12, UI.ACCENT, true))
 
 	for c in TrainingManager.CATEGORIES:
@@ -164,12 +187,14 @@ func _build_ui() -> void:
 
 	# Col 3: Animated Practice Court + Results
 	var right_col := VBoxContainer.new()
+	right_col.custom_minimum_size = Vector2(380, 0)
 	right_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.add_theme_constant_override("separation", 12)
 	split.add_child(right_col)
 
 	var court_panel := UI.make_panel(Color("#14171E"), UI.BORDER, 12)
-	court_panel.custom_minimum_size = Vector2(0, 260)
+	court_panel.custom_minimum_size = Vector2(0, 230)
 	right_col.add_child(court_panel)
 	practice_canvas = Control.new()
 	practice_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -177,11 +202,14 @@ func _build_ui() -> void:
 	court_panel.add_child(practice_canvas)
 
 	var res_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
+	res_panel.custom_minimum_size = Vector2(0, 200)
 	res_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right_col.add_child(res_panel)
 	var res_scroll := ScrollContainer.new()
-	res_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	res_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	res_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	res_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	res_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	res_panel.add_child(res_scroll)
 	var rm := MarginContainer.new()
 	rm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
