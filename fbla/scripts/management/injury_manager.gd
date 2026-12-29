@@ -16,15 +16,15 @@ static func roll_in_game_injury(player: Player, rng: RandomNumberGenerator) -> D
 	var roll := rng.randf()
 	var severity := "Minor"
 	var duration := 0
-	var inj_name := MINOR_INJURIES[rng.randi_range(0, MINOR_INJURIES.size() - 1)]
+	var inj_name: String = String(MINOR_INJURIES[rng.randi_range(0, MINOR_INJURIES.size() - 1)])
 	if roll > 0.88:
 		severity = "Severe"
 		duration = rng.randi_range(2, 4)
-		inj_name = SEVERE_INJURIES[rng.randi_range(0, SEVERE_INJURIES.size() - 1)]
+		inj_name = String(SEVERE_INJURIES[rng.randi_range(0, SEVERE_INJURIES.size() - 1)])
 	elif roll > 0.45:
 		severity = "Moderate"
 		duration = rng.randi_range(1, 2)
-		inj_name = MODERATE_INJURIES[rng.randi_range(0, MODERATE_INJURIES.size() - 1)]
+		inj_name = String(MODERATE_INJURIES[rng.randi_range(0, MODERATE_INJURIES.size() - 1)])
 
 	player.injury_status = severity
 	player.injury_name = inj_name
