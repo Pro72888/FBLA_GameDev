@@ -25,6 +25,7 @@ var notifications: Array[String] = []
 var settings: Dictionary = {
 	"sfx_volume": 0.8,
 	"music_volume": 0.6,
+	"music_track": "Arena Hype",
 	"game_speed": 1.0,
 	"quarter_seconds": 60,
 	"difficulty": "Varsity",

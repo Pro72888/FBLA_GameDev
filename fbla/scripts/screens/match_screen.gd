@@ -62,6 +62,7 @@ var flight_t := 0.0
 var flight_duration := 0.35
 var pass_to_idx := 0
 var shot_will_score := false
+var is_dunk := false
 var shot_points := 2
 var shot_shooter_id := ""
 var shot_assister_id := ""
@@ -845,9 +846,18 @@ func _update_ball_and_phase(dt: float) -> void:
 		Phase.SHOOTING:
 			flight_t += dt / maxf(0.15, flight_duration)
 			var t := clampf(flight_t, 0.0, 1.0)
-			ball_pos = flight_start.lerp(flight_target, t)
-			ball_height = sin(t * PI) * (0.90 if shot_points == 3 else 0.64)
-			ball_rot += dt * 15.0
+			if is_dunk:
+				var dunk_list := home_agents if ball_holder_home else away_agents
+				var rim_offset := Vector2(-0.018, 0.0) if ball_holder_home else Vector2(0.018, 0.0)
+				var dpos := flight_start.lerp(flight_target + rim_offset, t)
+				dunk_list[ball_holder_idx].pos = dpos
+				dunk_list[ball_holder_idx].facing = (flight_target - flight_start).angle()
+				ball_pos = dpos.lerp(flight_target, clampf(t * 1.1, 0.0, 1.0))
+				ball_height = sin(t * PI) * 0.56 + 0.14
+			else:
+				ball_pos = flight_start.lerp(flight_target, t)
+				ball_height = sin(t * PI) * (0.90 if shot_points == 3 else 0.64)
+				ball_rot += dt * 15.0
 			if t >= 1.0:
 				_resolve_shot()
 
@@ -940,6 +950,22 @@ func _start_shot(is_home: bool) -> void:
 	shot_shooter_id = shooter.id
 	shot_assister_id = last_passer_id if (last_pass_timer > 0.0 and last_passer_id != shooter.id) else ""
 
+	# Check for Dunk when close to the rim with sufficient dunking rating
+	var can_dunk := dist <= 0.24 and shooter.dunking >= 70
+	if can_dunk and rng.randf() < clampf((float(shooter.dunking) - 55.0) * 0.02, 0.35, 0.80):
+		is_dunk = true
+		shot_points = 2
+		shot_will_score = rng.randf() < clampf(0.84 + (float(shooter.dunking) - 75.0) * 0.004 - maxf(0.0, 0.08 - min_def_dist) * 0.9, 0.72, 0.96)
+		flight_start = shoot_pos
+		flight_target = hoop
+		flight_duration = clampf(dist * 2.1, 0.36, 0.54)
+		flight_t = 0.0
+		phase = Phase.SHOOTING
+		AudioManager.play("shoot")
+		_set_ticker("#%d %s rises up for a SLAM DUNK!" % [shooter.jersey_number, shooter.last_name()])
+		return
+
+	is_dunk = false
 	flight_start = ball_pos
 	flight_target = hoop
 	flight_duration = clampf(dist * 1.35, 0.42, 0.78)
@@ -970,18 +996,23 @@ func _resolve_shot() -> void:
 		if not shot_assister_id.is_empty() and bdict.has(shot_assister_id):
 			bdict[shot_assister_id].assists = int(bdict[shot_assister_id].assists) + 1
 		var shooter_line: Dictionary = bdict[shot_shooter_id]
-		_set_ticker("SWISH! %s scores +%d (%s %d – %d %s)" % [String(shooter_line.player_name), shot_points, home_team.abbreviation, home_score, away_score, away_team.abbreviation])
-		AudioManager.play("swish")
-		if is_home or shot_points == 3:
+		if is_dunk:
+			_set_ticker("SLAM DUNK! %s throws it down! (%s %d – %d %s)" % [String(shooter_line.player_name), home_team.abbreviation, home_score, away_score, away_team.abbreviation])
+			AudioManager.play("rim")
+		else:
+			_set_ticker("SWISH! %s scores +%d (%s %d – %d %s)" % [String(shooter_line.player_name), shot_points, home_team.abbreviation, home_score, away_score, away_team.abbreviation])
+			AudioManager.play("swish")
+		if is_home or shot_points == 3 or is_dunk:
 			AudioManager.play("cheer")
-		crowd_cheer = 1.0 if shot_points == 3 else 0.72
+		crowd_cheer = 1.0 if (shot_points == 3 or is_dunk) else 0.72
 		floating_texts.append({
 			"pos": hoop + Vector2(0, -0.05),
-			"text": "THREE!" if shot_points == 3 else "+%d!" % shot_points,
+			"text": "SLAM DUNK!" if is_dunk else ("THREE!" if shot_points == 3 else "+%d!" % shot_points),
 			"color": UI.ACCENT if is_home else Color("#5CC0FF"),
 			"life": 0.0,
-			"max_life": 1.1,
+			"max_life": 1.2 if is_dunk else 1.1,
 		})
+		is_dunk = false
 		_spawn_score_burst(hoop, UI.ACCENT if is_home else Color("#5CC0FF"))
 		phase = Phase.SCORE_FREEZE
 		phase_timer = 0.95
@@ -1202,7 +1233,11 @@ func _draw_team_agents(rect: Rect2, agents: Array[Dictionary], is_home: bool, _j
 		if phase == Phase.SCORE_FREEZE and on_offense:
 			anim_state = "celebrate"
 		elif phase == Phase.SHOOTING and on_offense and i == ball_holder_idx:
-			anim_state = "shoot"
+			if is_dunk:
+				anim_state = "dunk"
+				sp.y -= ball_height * rect.size.y * 0.22
+			else:
+				anim_state = "shoot"
 		elif has_ball:
 			anim_state = "dribble"
 		elif not on_offense:

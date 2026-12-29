@@ -252,6 +252,25 @@ func _build_settings_overlay() -> void:
 	body.add_child(_slider_row("MASTER / SFX VOLUME", "sfx_volume"))
 	body.add_child(_slider_row("ARENA MUSIC VOLUME", "music_volume"))
 
+	# Music Style selector
+	var mus_row := HBoxContainer.new()
+	mus_row.add_theme_constant_override("separation", 12)
+	body.add_child(mus_row)
+	var mus_lbl := UI.make_label("MUSIC STYLE", 13, UI.MUTED, true)
+	mus_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mus_row.add_child(mus_lbl)
+	var mus_opt := OptionButton.new()
+	mus_opt.custom_minimum_size = Vector2(160, 36)
+	var tracks := ["Arena Hype", "Chill Lo-Fi", "Championship Rock"]
+	for i in range(tracks.size()):
+		mus_opt.add_item(tracks[i])
+		if String(GameSession.settings.get("music_track", "Arena Hype")) == tracks[i]:
+			mus_opt.selected = i
+	mus_opt.item_selected.connect(func(idx: int) -> void:
+		GameSession.update_setting("music_track", tracks[idx])
+	)
+	mus_row.add_child(mus_opt)
+
 	# Difficulty selector
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 12)

@@ -9,6 +9,8 @@ var _pool_idx := 0
 
 var _music_player: AudioStreamPlayer
 var _menu_music: AudioStreamWAV
+var _music_tracks: Dictionary = {}
+var _current_track: String = ""
 
 func _ready() -> void:
 	for i in range(8):
@@ -22,9 +24,13 @@ func _ready() -> void:
 	add_child(_music_player)
 
 	_build_streams()
-	_menu_music = _gen_menu_music()
+	_music_tracks["Arena Hype"] = _gen_menu_music(105.0, [73.42, 73.42, 87.31, 98.00, 73.42, 73.42, 110.00, 98.00], [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00], "arp")
+	_music_tracks["Chill Lo-Fi"] = _gen_menu_music(80.0, [65.41, 65.41, 73.42, 82.41, 65.41, 65.41, 87.31, 73.42], [261.63, 329.63, 392.00, 493.88, 392.00, 329.63, 349.23, 392.00], "lofi")
+	_music_tracks["Championship Rock"] = _gen_menu_music(126.0, [82.41, 82.41, 98.00, 110.00, 82.41, 82.41, 123.47, 110.00], [329.63, 392.00, 493.88, 659.25, 493.88, 392.00, 440.00, 493.88], "rock")
+	_current_track = String(GameSession.settings.get("music_track", "Arena Hype"))
+	_menu_music = _music_tracks.get(_current_track, _music_tracks["Arena Hype"])
 	if GameSession.has_signal("settings_changed"):
-		GameSession.settings_changed.connect(_update_music_volume)
+		GameSession.settings_changed.connect(_on_settings_changed)
 	_update_music_volume()
 
 func _build_streams() -> void:
@@ -63,6 +69,16 @@ func play_menu_music() -> void:
 func stop_music() -> void:
 	if _music_player != null and _music_player.playing:
 		_music_player.stop()
+
+func _on_settings_changed() -> void:
+	_update_music_volume()
+	var desired := String(GameSession.settings.get("music_track", "Arena Hype"))
+	if desired != _current_track and _music_tracks.has(desired):
+		_current_track = desired
+		_menu_music = _music_tracks[desired]
+		if _music_player != null and _music_player.playing:
+			_music_player.stream = _menu_music
+			_music_player.play()
 
 func _update_music_volume() -> void:
 	if _music_player == null:
@@ -148,20 +164,14 @@ func _gen_crowd_cheer() -> AudioStreamWAV:
 	wav.data = data
 	return wav
 
-func _gen_menu_music() -> AudioStreamWAV:
-	# 4-bar sports-arena hip-hop/synth groove at 105 BPM (seamless loop)
+func _gen_menu_music(bpm: float = 105.0, bass_notes: Array = [73.42, 73.42, 87.31, 98.00, 73.42, 73.42, 110.00, 98.00], arp_notes: Array = [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00], style: String = "arp") -> AudioStreamWAV:
 	var rate := 22050
-	var bpm := 105.0
 	var beat_sec := 60.0 / bpm
 	var total_beats := 16.0
 	var duration := beat_sec * total_beats
 	var count := int(rate * duration)
 	var data := PackedByteArray()
 	data.resize(count * 2)
-
-	# Bass & arp frequencies in D minor (D2, F2, G2, A2 / D4, F4, A4, C5)
-	var bass_notes := [73.42, 73.42, 87.31, 98.00, 73.42, 73.42, 110.00, 98.00]
-	var arp_notes := [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 440.00]
 
 	var bass_phase := 0.0
 	var arp_phase := 0.0
@@ -198,11 +208,18 @@ func _gen_menu_music() -> AudioStreamWAV:
 		bass_phase += TAU * bf / float(rate)
 		var bass := (sin(bass_phase) * 0.75 + sin(bass_phase * 2.0) * 0.20) * 0.28
 
-		# Broadcast synth arpeggio
-		var af: float = arp_notes[step_8th]
+		# Broadcast synth / lofi / rock lead
+		var af: float = float(arp_notes[step_8th])
 		arp_phase += TAU * af / float(rate)
 		var arp_env := pow(maxf(0.0, 1.0 - hat_frac * 1.1), 1.4)
-		var arp := (2.0 * absf(2.0 * fmod(arp_phase / TAU, 1.0) - 1.0) - 1.0) * arp_env * 0.13
+		var arp := 0.0
+		if style == "lofi":
+			arp = sin(arp_phase) * 0.14 * (0.6 + 0.4 * arp_env)
+		elif style == "rock":
+			var sq := 1.0 if sin(arp_phase) >= 0.0 else -1.0
+			arp = (sq * 0.08 + sin(arp_phase * 0.5) * 0.09) * arp_env
+		else:
+			arp = (2.0 * absf(2.0 * fmod(arp_phase / TAU, 1.0) - 1.0) - 1.0) * arp_env * 0.13
 
 		var mix := clampf(kick + snare + hat + bass + arp, -0.95, 0.95)
 		data.encode_s16(i * 2, clampi(int(mix * 32767.0), -32768, 32767))

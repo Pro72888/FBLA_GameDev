@@ -252,6 +252,9 @@ static func draw_court_player(
 	if anim_state == "shoot":
 		hand_l = sp - right * (radius * 0.45) + fwd * arm_len - Vector2(0, radius * 0.5)
 		hand_r = sp + right * (radius * 0.45) + fwd * arm_len - Vector2(0, radius * 0.5)
+	elif anim_state == "dunk":
+		hand_l = sp - right * (radius * 0.35) + fwd * (arm_len * 1.15) - Vector2(0, radius * 0.95)
+		hand_r = sp + right * (radius * 0.35) + fwd * (arm_len * 1.15) - Vector2(0, radius * 0.95)
 	elif anim_state == "defend":
 		hand_l = sp - right * (radius * 1.18) + fwd * (radius * 0.42)
 		hand_r = sp + right * (radius * 1.18) + fwd * (radius * 0.42)

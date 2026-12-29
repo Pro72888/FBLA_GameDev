@@ -9,6 +9,8 @@ const PArt = preload("res://scripts/components/player_art.gd")
 var team: Team
 var standalone_mode: bool = false
 var selected_ids: Array[String] = []
+var active_practice_ids: Array[String] = []
+var skipped_tired_names: Array[String] = []
 var selected_cat: String = "shooting"
 var selected_intensity: String = "Normal"
 
@@ -303,14 +305,19 @@ func _start_practice() -> void:
 	if GameSession.training_points < cost or selected_ids.is_empty():
 		return
 	var req_fat := _required_fatigue()
-	var tired_names: Array[String] = []
+	active_practice_ids.clear()
+	skipped_tired_names.clear()
 	for pid in selected_ids:
 		var p := team.get_player_by_id(pid)
-		if p != null and (100.0 - p.fatigue) < req_fat:
-			tired_names.append("%s (%d%%)" % [p.short_name(), roundi(100.0 - p.fatigue)])
-	if not tired_names.is_empty():
+		if p == null:
+			continue
+		if (100.0 - p.fatigue) < req_fat:
+			skipped_tired_names.append("%s (%d%%)" % [p.short_name(), roundi(100.0 - p.fatigue)])
+		else:
+			active_practice_ids.append(pid)
+	if active_practice_ids.is_empty():
 		AudioManager.play("rim")
-		_show_energy_warning(tired_names, req_fat)
+		_show_energy_warning(skipped_tired_names, req_fat)
 		return
 	AudioManager.play("dribble")
 	GameSession.training_points -= cost
@@ -335,7 +342,7 @@ func _show_energy_warning(tired_names: Array[String], req_fat: float) -> void:
 
 func _finish_training() -> void:
 	var players: Array[Player] = []
-	for pid in selected_ids:
+	for pid in active_practice_ids:
 		var p := team.get_player_by_id(pid)
 		if p != null:
 			players.append(p)
@@ -349,6 +356,10 @@ func _show_results(res: Array[Dictionary]) -> void:
 	for ch in results_box.get_children():
 		ch.queue_free()
 	results_box.add_child(UI.make_label("PRACTICE COMPLETE  ·  %d PLAYER(S)" % res.size(), 12, UI.SUCCESS, true))
+	if not skipped_tired_names.is_empty():
+		var skip_lbl := UI.make_label("Skipped (not enough energy): " + ", ".join(skipped_tired_names), 11, UI.CORAL, true)
+		skip_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		results_box.add_child(skip_lbl)
 	for r in res:
 		var p: Player = r.player
 		var row_panel := UI.make_panel(UI.PANEL_ALT, UI.BORDER, 8)
