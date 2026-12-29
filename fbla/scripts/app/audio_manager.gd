@@ -23,7 +23,7 @@ func _build_streams() -> void:
 	_streams["swish"] = _gen_noise_burst(0.18, 0.26, 0.8)
 	_streams["rim"] = _gen_tone(240.0, 110.0, 0.14, 0.30, "square")
 	_streams["buzzer"] = _gen_tone(165.0, 158.0, 0.55, 0.34, "sawtooth")
-	_streams["cheer"] = _gen_noise_burst(0.45, 0.22, 0.5)
+	_streams["cheer"] = _gen_noise_burst(0.65, 0.32, 0.55)
 	_streams["notify"] = _gen_tone(520.0, 780.0, 0.14, 0.22, "sine")
 
 func play(sfx_name: String, pitch_jitter: float = 0.05) -> void:

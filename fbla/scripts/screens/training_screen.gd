@@ -247,7 +247,8 @@ func _populate_roster() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var status := p.short_name() if p.is_available() else "%s (INJ)" % p.short_name()
 		info.add_child(UI.make_label("#%d %s" % [p.jersey_number, status], 12, UI.TEXT if p.is_available() else UI.CORAL, true))
-		info.add_child(UI.make_label("%s · OVR %d · FAT %.0f%%" % [p.position, p.overall, p.fatigue], 10, UI.MUTED))
+		var energy := roundi(100.0 - p.fatigue)
+		info.add_child(UI.make_label("%s · OVR %d · ENG %d%%" % [p.position, p.overall, energy], 10, UI.CORAL if energy < 20 else UI.MUTED))
 		row.add_child(info)
 
 		var btn := Button.new()
@@ -276,13 +277,23 @@ func _refresh_buttons() -> void:
 		var on: bool = (String(iname) == selected_intensity)
 		b.add_theme_stylebox_override("normal", UI._button_style(UI.ACCENT if on else UI.PANEL_ALT, UI.ACCENT_BRIGHT if on else UI.BORDER, 0, on))
 
+func _required_fatigue() -> float:
+	var cfg: Dictionary = TrainingManager.INTENSITIES.get(selected_intensity, TrainingManager.INTENSITIES["Normal"])
+	var base := float(cfg.fatigue)
+	if selected_cat == "stamina":
+		return base * 0.45
+	if selected_cat == "chemistry":
+		return base * 0.75
+	return base
+
 func _refresh_preview() -> void:
 	var cfg: Dictionary = TrainingManager.INTENSITIES.get(selected_intensity, TrainingManager.INTENSITIES["Normal"])
 	var info := TrainingManager.get_category_info(selected_cat)
 	var cost := int(cfg.tp_cost)
+	var req_fat := _required_fatigue()
 	tp_label.text = "TP: %d" % GameSession.training_points
-	preview_label.text = "%s\nCost: %d TP  ·  Fatigue: +%.0f%%\nSelected: %d player(s)" % [
-		String(info.desc), cost, float(cfg.fatigue), selected_ids.size()
+	preview_label.text = "%s\nCost: %d TP  ·  Energy Needed: %.0f%%\nSelected: %d player(s)" % [
+		String(info.desc), cost, req_fat, selected_ids.size()
 	]
 	start_btn.disabled = practice_active or selected_ids.is_empty() or GameSession.training_points < cost
 
@@ -291,12 +302,36 @@ func _start_practice() -> void:
 	var cost := int(cfg.tp_cost)
 	if GameSession.training_points < cost or selected_ids.is_empty():
 		return
+	var req_fat := _required_fatigue()
+	var tired_names: Array[String] = []
+	for pid in selected_ids:
+		var p := team.get_player_by_id(pid)
+		if p != null and (100.0 - p.fatigue) < req_fat:
+			tired_names.append("%s (%d%%)" % [p.short_name(), roundi(100.0 - p.fatigue)])
+	if not tired_names.is_empty():
+		AudioManager.play("rim")
+		_show_energy_warning(tired_names, req_fat)
+		return
 	AudioManager.play("dribble")
 	GameSession.training_points -= cost
 	practice_active = true
 	practice_timer = 0.0
 	start_btn.disabled = true
 	_refresh_preview()
+
+func _show_energy_warning(tired_names: Array[String], req_fat: float) -> void:
+	for ch in results_box.get_children():
+		ch.queue_free()
+	results_box.add_child(UI.make_label("NOT ENOUGH ENERGY!", 13, UI.CORAL, true))
+	var msg := UI.make_label(
+		"%s do not have enough energy (need %.0f%% energy for %s training). Choose Light intensity or rest them first!" % [
+			", ".join(tired_names), req_fat, selected_intensity
+		],
+		12,
+		UI.TEXT
+	)
+	msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	results_box.add_child(msg)
 
 func _finish_training() -> void:
 	var players: Array[Player] = []

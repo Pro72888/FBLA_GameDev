@@ -101,6 +101,8 @@ var modal_body: VBoxContainer
 var sub_out_idx: int = 0
 var crowd_cheer := 0.0
 var event_cooldown := 14.0
+var coach_advice := ""
+var coach_advice_timer := 0.0
 
 func _ready() -> void:
 	rng.randomize()
@@ -487,6 +489,9 @@ func _process(delta: float) -> void:
 	coach_cmd_timer = maxf(0.0, coach_cmd_timer - dt)
 	if coach_cmd_timer <= 0.0:
 		coach_command = ""
+	coach_advice_timer = maxf(0.0, coach_advice_timer - dt)
+	if coach_advice_timer <= 0.0:
+		coach_advice = ""
 	last_pass_timer = maxf(0.0, last_pass_timer - dt)
 	event_cooldown -= dt
 
@@ -918,6 +923,10 @@ func _start_shot(is_home: bool) -> void:
 	base_pct -= (float(defender.perimeter_defense if shot_points == 3 else defender.interior_defense) - 80.0) * 0.003
 	if is_home and coach_command == "shoot":
 		base_pct += 0.07
+	if is_home and coach_advice == "offense":
+		base_pct += 0.06
+	elif not is_home and coach_advice == "defense":
+		base_pct -= 0.06
 	shot_will_score = rng.randf() < clampf(base_pct, 0.18, 0.82)
 	shot_shooter_id = shooter.id
 	shot_assister_id = last_passer_id if (last_pass_timer > 0.0 and last_passer_id != shooter.id) else ""
@@ -954,9 +963,9 @@ func _resolve_shot() -> void:
 		var shooter_line: Dictionary = bdict[shot_shooter_id]
 		_set_ticker("SWISH! %s scores +%d (%s %d – %d %s)" % [String(shooter_line.player_name), shot_points, home_team.abbreviation, home_score, away_score, away_team.abbreviation])
 		AudioManager.play("swish")
-		if shot_points == 3:
+		if is_home or shot_points == 3:
 			AudioManager.play("cheer")
-		crowd_cheer = 1.0 if shot_points == 3 else 0.65
+		crowd_cheer = 1.0 if shot_points == 3 else 0.72
 		floating_texts.append({
 			"pos": hoop + Vector2(0, -0.05),
 			"text": "THREE!" if shot_points == 3 else "+%d!" % shot_points,
@@ -1294,12 +1303,46 @@ func _perform_sub(out_idx: int, in_player: Player) -> void:
 func _call_timeout() -> void:
 	if phase == Phase.GAME_OVER:
 		return
+	paused = true
+	pause_btn.text = "RESUME"
 	AudioManager.play("buzzer")
+	for ch in modal_body.get_children():
+		ch.queue_free()
+	modal_body.add_child(UI.make_display_label("TIMEOUT HUDDLE", 22, UI.GOLD))
+	modal_body.add_child(UI.make_label("Give your squad tactical advice before play resumes (also restores stamina):", 12, UI.MUTED))
+
+	var advice_options := [
+		["FIRE UP THE DEFENSE", "Tightens shot contests & boosts steals for 20s (-10% Fatigue)", "defense"],
+		["PUSH PACE & SHOOT", "Boosts team shooting accuracy +6% for 20s (-10% Fatigue)", "offense"],
+		["CALM DOWN & PROTECT BALL", "Raises morale (+3) and steadies passing for 20s (-12% Fatigue)", "calm"],
+		["REST & RECOVER", "Focus on breathing and hydration (-18% Fatigue)", "rest"],
+	]
+	for opt in advice_options:
+		var title := String(opt[0])
+		var desc := String(opt[1])
+		var key := String(opt[2])
+		var btn := UI.make_button("%s\n%s" % [title, desc], key == "offense", 52)
+		btn.add_theme_font_size_override("font_size", 11)
+		btn.pressed.connect(func() -> void: _apply_timeout_advice(key, title))
+		modal_body.add_child(btn)
+
+	modal_overlay.visible = true
+
+func _apply_timeout_advice(advice_key: String, title: String) -> void:
+	coach_advice = advice_key
+	coach_advice_timer = 20.0
+	var rec := 18.0 if advice_key == "rest" else (12.0 if advice_key == "calm" else 10.0)
 	for a in home_agents:
 		var p: Player = a.player
-		p.fatigue = maxf(0.0, p.fatigue - 10.0)
-	_set_ticker("TIMEOUT %s — Players recover stamina (-10%% Fatigue)!" % home_team.abbreviation)
-	floating_texts.append({"pos": Vector2(0.5, 0.45), "text": "TIMEOUT!", "color": UI.GOLD, "life": 0.0, "max_life": 1.2})
+		p.fatigue = maxf(0.0, p.fatigue - rec)
+		if advice_key == "calm":
+			p.morale = clampf(p.morale + 3.0, 5.0, 100.0)
+	AudioManager.play("notify")
+	_set_ticker("COACH ADVICE (%s): \"%s!\" (-%.0f%% Fatigue)" % [home_team.abbreviation, title, rec])
+	floating_texts.append({"pos": Vector2(0.5, 0.45), "text": title + "!", "color": UI.GOLD, "life": 0.0, "max_life": 1.4})
+	modal_overlay.visible = false
+	paused = false
+	pause_btn.text = "PAUSE"
 
 func _trigger_injury_modal(agent_idx: int, inj: Dictionary) -> void:
 	paused = true
