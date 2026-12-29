@@ -28,10 +28,21 @@ func _ready() -> void:
 	score_row.add_child(UI.make_label("FINAL", 11, UI.MUTED, true))
 	score_row.add_child(_score_team(result.away_team_name, int(result.away_score)))
 
+	var tables_scroll := ScrollContainer.new()
+	tables_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tables_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tables_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	tables_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	body.add_child(tables_scroll)
+	var tables_col := VBoxContainer.new()
+	tables_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tables_col.add_theme_constant_override("separation", 12)
+	tables_scroll.add_child(tables_col)
+
 	var home_table := _box_score_table(result.home_team_name, result.home_box_score)
-	body.add_child(home_table)
+	tables_col.add_child(home_table)
 	var away_table := _box_score_table(result.away_team_name, result.away_box_score)
-	body.add_child(away_table)
+	tables_col.add_child(away_table)
 	var dashboard_button := UI.make_button("Return to dashboard")
 	dashboard_button.pressed.connect(func(): navigate_requested.emit("Dashboard"))
 	body.add_child(dashboard_button)

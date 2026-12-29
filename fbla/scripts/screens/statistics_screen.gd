@@ -13,11 +13,20 @@ func _ready() -> void:
 	var st_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
 	body.add_child(st_panel)
 	var st_scroll := ScrollContainer.new()
-	st_scroll.custom_minimum_size = Vector2(0, 210)
+	st_scroll.custom_minimum_size = Vector2(0, 235)
+	st_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	st_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	st_panel.add_child(st_scroll)
-	var st_body := UI.panel_body(st_scroll, 16)
+	var st_margin := MarginContainer.new()
+	st_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		st_margin.add_theme_constant_override(s, 16)
+	st_scroll.add_child(st_margin)
+	var st_body := VBoxContainer.new()
+	st_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	st_body.add_theme_constant_override("separation", 8)
+	st_margin.add_child(st_body)
 	st_body.add_child(UI.make_label("REGULAR SEASON STANDINGS  ·  TOP 4 QUALIFY FOR STATE PLAYOFFS", 11, UI.ACCENT, true))
 
 	# Table Header
@@ -57,8 +66,22 @@ func _ready() -> void:
 
 	var sched_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
 	sched_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sched_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bot_row.add_child(sched_panel)
-	var sched_body := UI.panel_body(sched_panel, 16)
+	var sched_scroll := ScrollContainer.new()
+	sched_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sched_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sched_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	sched_panel.add_child(sched_scroll)
+	var sched_m := MarginContainer.new()
+	sched_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		sched_m.add_theme_constant_override(s, 16)
+	sched_scroll.add_child(sched_m)
+	var sched_body := VBoxContainer.new()
+	sched_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sched_body.add_theme_constant_override("separation", 6)
+	sched_m.add_child(sched_body)
 	sched_body.add_child(UI.make_label("YOUR SCHEDULE", 11, UI.ACCENT, true))
 	for g in GameSession.schedule:
 		if g.home_id == GameSession.user_team.id or g.away_id == GameSession.user_team.id:
@@ -73,8 +96,22 @@ func _ready() -> void:
 
 	var po_panel := UI.make_panel(UI.PANEL, UI.ACCENT if GameSession.in_playoffs else UI.BORDER, 12)
 	po_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	po_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	bot_row.add_child(po_panel)
-	var po_body := UI.panel_body(po_panel, 16)
+	var po_scroll := ScrollContainer.new()
+	po_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	po_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	po_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	po_panel.add_child(po_scroll)
+	var po_m := MarginContainer.new()
+	po_m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for s in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		po_m.add_theme_constant_override(s, 16)
+	po_scroll.add_child(po_m)
+	var po_body := VBoxContainer.new()
+	po_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	po_body.add_theme_constant_override("separation", 8)
+	po_m.add_child(po_body)
 	po_body.add_child(UI.make_label("STATE CHAMPIONSHIP BRACKET", 11, UI.ACCENT, true))
 	if GameSession.playoff_bracket.is_empty():
 		po_body.add_child(UI.make_label("Playoffs begin after Week 10. Finish in the Top 4 to qualify!", 12, UI.MUTED))

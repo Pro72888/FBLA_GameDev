@@ -16,12 +16,18 @@ func _ready() -> void:
 	var table := UI.make_panel()
 	table.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(table)
+	var table_scroll := ScrollContainer.new()
+	table_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	table_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	table_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	table.add_child(table_scroll)
 	var table_margin := MarginContainer.new()
+	table_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	table_margin.add_theme_constant_override("margin_left", 18)
 	table_margin.add_theme_constant_override("margin_right", 18)
 	table_margin.add_theme_constant_override("margin_top", 12)
 	table_margin.add_theme_constant_override("margin_bottom", 12)
-	table.add_child(table_margin)
+	table_scroll.add_child(table_margin)
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 4)
 	table_margin.add_child(rows)

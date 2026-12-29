@@ -137,7 +137,7 @@ func _build_ui() -> void:
 
 	var bench_scroll := ScrollContainer.new()
 	bench_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	bench_scroll.custom_minimum_size = Vector2(0, 125)
+	bench_scroll.custom_minimum_size = Vector2(0, 148)
 	bench_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	bench_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	roster_col.add_child(bench_scroll)
@@ -151,7 +151,7 @@ func _build_ui() -> void:
 
 	# Detailed Player Info Side Panel (slides/fades in on selection)
 	detail_panel = UI.make_panel(UI.PANEL, UI.ACCENT, 12, true)
-	detail_panel.custom_minimum_size = Vector2(340, 0)
+	detail_panel.custom_minimum_size = Vector2(360, 0)
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	split.add_child(detail_panel)
 
