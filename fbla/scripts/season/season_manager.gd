@@ -14,11 +14,14 @@ static func generate_schedule(teams: Array[Team]) -> Array[Dictionary]:
 	# Round-robin circle algorithm (2 cycles = home & away)
 	var n := ids.size()
 	var fixed := ids[0]
-	var rotating := ids.slice(1)
+	var rotating: Array[String] = []
+	for i in range(1, n):
+		rotating.append(ids[i])
 	var week := 1
 	for cycle in range(2):
 		for r in range(n - 1):
-			var round_ids: Array[String] = [fixed] + rotating
+			var round_ids: Array[String] = [fixed]
+			round_ids.append_array(rotating)
 			for i in range(n / 2):
 				var t1 := round_ids[i]
 				var t2 := round_ids[n - 1 - i]
@@ -33,12 +36,14 @@ static func generate_schedule(teams: Array[Team]) -> Array[Dictionary]:
 					"away_score": 0,
 				})
 			week += 1
-			var last := rotating.pop_back()
+			var last: String = String(rotating.pop_back())
 			rotating.push_front(last)
 	return schedule
 
 static func get_standings(teams: Array[Team]) -> Array[Team]:
-	var sorted := teams.duplicate()
+	var sorted: Array[Team] = []
+	for t in teams:
+		sorted.append(t)
 	sorted.sort_custom(func(a: Team, b: Team) -> bool:
 		if a.wins != b.wins:
 			return a.wins > b.wins

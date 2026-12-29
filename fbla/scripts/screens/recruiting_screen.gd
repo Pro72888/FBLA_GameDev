@@ -10,7 +10,7 @@ var standalone_mode: bool = false
 var pos_filter: String = "ALL"
 var selected_recruit: Player = null
 
-var roster_cap_lbl: Label
+var roster_cap_lbl: PanelContainer
 var tp_lbl: Label
 var list_col: VBoxContainer
 var detail_col: VBoxContainer
