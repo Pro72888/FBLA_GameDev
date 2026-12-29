@@ -111,7 +111,7 @@ func _build_ui() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	r_body.add_child(scroll)
 	roster_list = VBoxContainer.new()
 	roster_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -181,7 +181,7 @@ func _build_ui() -> void:
 	right_col.add_child(res_panel)
 	var res_scroll := ScrollContainer.new()
 	res_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	res_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	res_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	res_panel.add_child(res_scroll)
 	var rm := MarginContainer.new()
 	rm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -241,11 +241,11 @@ func _populate_roster() -> void:
 func _refresh_buttons() -> void:
 	for cid in cat_buttons:
 		var b: Button = cat_buttons[cid]
-		var on := (cid == selected_cat)
+		var on: bool = (String(cid) == selected_cat)
 		b.add_theme_stylebox_override("normal", UI._button_style(UI.ACCENT if on else UI.PANEL_ALT, UI.ACCENT_BRIGHT if on else UI.BORDER, 0, on))
 	for iname in int_buttons:
 		var b: Button = int_buttons[iname]
-		var on := (iname == selected_intensity)
+		var on: bool = (String(iname) == selected_intensity)
 		b.add_theme_stylebox_override("normal", UI._button_style(UI.ACCENT if on else UI.PANEL_ALT, UI.ACCENT_BRIGHT if on else UI.BORDER, 0, on))
 
 func _refresh_preview() -> void:

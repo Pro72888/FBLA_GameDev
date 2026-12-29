@@ -12,7 +12,12 @@ func _ready() -> void:
 
 	var st_panel := UI.make_panel(UI.PANEL, UI.BORDER, 12)
 	body.add_child(st_panel)
-	var st_body := UI.panel_body(st_panel, 16)
+	var st_scroll := ScrollContainer.new()
+	st_scroll.custom_minimum_size = Vector2(0, 210)
+	st_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	st_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	st_panel.add_child(st_scroll)
+	var st_body := UI.panel_body(st_scroll, 16)
 	st_body.add_child(UI.make_label("REGULAR SEASON STANDINGS  ·  TOP 4 QUALIFY FOR STATE PLAYOFFS", 11, UI.ACCENT, true))
 
 	# Table Header

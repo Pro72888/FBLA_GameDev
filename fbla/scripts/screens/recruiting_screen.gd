@@ -103,7 +103,7 @@ func _build_ui() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	split.add_child(scroll)
 	list_col = VBoxContainer.new()
 	list_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -115,7 +115,7 @@ func _build_ui() -> void:
 	split.add_child(d_panel)
 	var d_scroll := ScrollContainer.new()
 	d_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	d_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	d_panel.add_child(d_scroll)
 	var dm := MarginContainer.new()
 	dm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -130,7 +130,7 @@ func _build_ui() -> void:
 func _refresh_filters() -> void:
 	for pos in filter_btns:
 		var b: Button = filter_btns[pos]
-		var on := (pos == pos_filter)
+		var on: bool = (String(pos) == pos_filter)
 		b.add_theme_stylebox_override("normal", UI._button_style(UI.ACCENT if on else UI.PANEL_ALT, UI.ACCENT_BRIGHT if on else UI.BORDER, 0, on))
 
 func _populate_recruits() -> void:

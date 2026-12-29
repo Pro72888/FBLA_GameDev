@@ -111,7 +111,7 @@ func _build_ui() -> void:
 	var roster_scroll := ScrollContainer.new()
 	roster_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	split.add_child(roster_scroll)
 
 	var roster_col := VBoxContainer.new()
@@ -135,10 +135,17 @@ func _build_ui() -> void:
 	var bench_hdr := UI.make_label("BENCH ROTATION", 12, UI.MUTED, true)
 	roster_col.add_child(bench_hdr)
 
+	var bench_scroll := ScrollContainer.new()
+	bench_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bench_scroll.custom_minimum_size = Vector2(0, 125)
+	bench_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	bench_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roster_col.add_child(bench_scroll)
+
 	bench_row = HBoxContainer.new()
 	bench_row.add_theme_constant_override("separation", 12)
 	bench_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	roster_col.add_child(bench_row)
+	bench_scroll.add_child(bench_row)
 
 	_populate_cards()
 
@@ -149,7 +156,7 @@ func _build_ui() -> void:
 	split.add_child(detail_panel)
 
 	var detail_scroll := ScrollContainer.new()
-	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	detail_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	detail_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	detail_panel.add_child(detail_scroll)
 
@@ -192,6 +199,8 @@ func _build_player_card(player: Player, is_starter: bool) -> PanelContainer:
 		is_selected
 	)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if not is_starter:
+		card.custom_minimum_size.x = 225
 	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	card.gui_input.connect(func(event: InputEvent) -> void:
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

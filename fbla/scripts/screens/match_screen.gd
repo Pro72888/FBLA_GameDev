@@ -463,7 +463,8 @@ func _issue_coach_command(cmd: String) -> void:
 			_start_shot(true)
 
 func _set_ticker(msg: String) -> void:
-	ticker_lbl.text = msg
+	if is_instance_valid(ticker_lbl):
+		ticker_lbl.text = msg
 
 func _process(delta: float) -> void:
 	var raw_dt := minf(delta, 0.05)
