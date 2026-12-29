@@ -113,6 +113,7 @@ func _ready() -> void:
 	clock_seconds = quarter_duration
 	_init_agents()
 	_build_ui()
+	AudioManager.stop_music()
 	_set_ticker("TIP-OFF! %s vs %s — Call plays & coach your squad!" % [home_team.abbreviation, away_team.abbreviation])
 
 func _init_agents() -> void:
@@ -328,7 +329,7 @@ func _build_ui() -> void:
 	court_canvas.draw.connect(_on_court_draw)
 	court_frame.add_child(court_canvas)
 
-	# 3. Coach Playbook & Live Directives Bar
+	# 3. Coach Playbook & Live Directives Bar (horizontally scrollable)
 	var coach_panel := UI.make_glass_panel(UI.BORDER, 10)
 	root_col.add_child(coach_panel)
 	var cm := MarginContainer.new()
@@ -338,10 +339,18 @@ func _build_ui() -> void:
 	cm.add_theme_constant_override("margin_bottom", 8)
 	coach_panel.add_child(cm)
 
+	var coach_scroll := ScrollContainer.new()
+	coach_scroll.custom_minimum_size = Vector2(0, 44)
+	coach_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coach_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	coach_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cm.add_child(coach_scroll)
+
 	var coach_row := HBoxContainer.new()
 	coach_row.add_theme_constant_override("separation", 10)
 	coach_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	cm.add_child(coach_row)
+	coach_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	coach_scroll.add_child(coach_row)
 
 	coach_row.add_child(UI.make_label("OFFENSE:", 10, UI.MUTED, true))
 	for strat in OFF_STRATEGIES:

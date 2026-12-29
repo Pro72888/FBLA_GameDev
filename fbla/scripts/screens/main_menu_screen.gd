@@ -19,6 +19,7 @@ func _ready() -> void:
 	_seed_floaters()
 	_build_ui()
 	_play_intro_animation()
+	AudioManager.play_menu_music()
 
 func _seed_floaters() -> void:
 	floaters.clear()

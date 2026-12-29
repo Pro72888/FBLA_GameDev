@@ -61,6 +61,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
 	_reset_ball()
+	AudioManager.play_menu_music()
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
