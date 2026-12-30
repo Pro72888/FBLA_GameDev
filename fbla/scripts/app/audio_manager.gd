@@ -50,7 +50,7 @@ func play(sfx_name: String, pitch_jitter: float = 0.05) -> void:
 	var vol := float(GameSession.settings.get("sfx_volume", 0.8))
 	if vol <= 0.01:
 		return
-	var ap := _players[_pool_idx]
+	var ap: AudioStreamPlayer = _players[_pool_idx]
 	_pool_idx = (_pool_idx + 1) % _players.size()
 	ap.stream = _streams[sfx_name]
 	var gain := 0.98 if sfx_name == "cheer" else 0.75

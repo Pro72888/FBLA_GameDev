@@ -60,7 +60,7 @@ func _box_score_table(team_name: String, lines: Array) -> PanelContainer:
 	content.add_child(UI.make_label(team_name, 14, UI.TEXT, true))
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
-	for title in ["PLAYER", "PTS", "REB", "AST", "STL", "BLK"]:
+	for title: String in ["PLAYER", "PTS", "REB", "AST", "STL", "BLK"]:
 		var label := UI.make_label(title, 10, UI.MUTED, true)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.size_flags_stretch_ratio = 3.0 if title == "PLAYER" else 1.0

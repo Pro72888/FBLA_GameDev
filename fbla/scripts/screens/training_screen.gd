@@ -167,7 +167,7 @@ func _build_ui() -> void:
 	var int_row := HBoxContainer.new()
 	int_row.add_theme_constant_override("separation", 8)
 	d_body.add_child(int_row)
-	for iname in ["Light", "Normal", "Intensive"]:
+	for iname: String in ["Light", "Normal", "Intensive"]:
 		var btn := UI.make_button(iname.to_upper(), iname == selected_intensity, 36)
 		btn.pressed.connect(func() -> void:
 			AudioManager.play("click")

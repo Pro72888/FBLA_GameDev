@@ -20,7 +20,7 @@ const HAIR_COLORS := [
 
 # Returns deterministic appearance dictionary from a Player
 static func get_traits(p: Player) -> Dictionary:
-	var s := p.appearance_seed if p != null else 42
+	var s: int = p.appearance_seed if p != null else 42
 	return {
 		"skin": SKIN_TONES[s % SKIN_TONES.size()],
 		"hair_color": HAIR_COLORS[(s >> 3) % HAIR_COLORS.size()],

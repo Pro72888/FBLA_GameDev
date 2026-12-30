@@ -9,32 +9,14 @@ var bg_canvas: Control
 var menu_stack: VBoxContainer
 var settings_overlay: Control
 var settings_card: PanelContainer
-var anim_time := 0.0
-var floaters: Array[Dictionary] = []
-var rng := RandomNumberGenerator.new()
+var level_overlay: Control
+var level_card: PanelContainer
 
 func _ready() -> void:
-	rng.randomize()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_seed_floaters()
 	_build_ui()
 	_play_intro_animation()
 	AudioManager.play_menu_music()
-
-func _seed_floaters() -> void:
-	floaters.clear()
-	for i in range(18):
-		floaters.append({
-			"x": rng.randf(),
-			"y": rng.randf(),
-			"vx": rng.randf_range(-0.012, 0.012),
-			"vy": rng.randf_range(-0.022, -0.006),
-			"size": rng.randf_range(10.0, 28.0),
-			"rot": rng.randf_range(0.0, TAU),
-			"vrot": rng.randf_range(-0.45, 0.45),
-			"kind": i % 3, # 0 = basketball outline, 1 = ember dot, 2 = diamond/chevron spark
-			"alpha": rng.randf_range(0.08, 0.28),
-		})
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
@@ -43,14 +25,14 @@ func _build_ui() -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 
-	# Animated court, moving spotlights & floating basketball elements
+	# Clean subtle hardwood court background (no busy floating clutter)
 	bg_canvas = Control.new()
 	bg_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg_canvas.draw.connect(_on_bg_draw)
 	add_child(bg_canvas)
 
-	# Subtle top status strip (season & school badge)
+	# Top bar: season, level & record
 	var top_bar := HBoxContainer.new()
 	top_bar.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	top_bar.offset_left = 36
@@ -59,7 +41,8 @@ func _build_ui() -> void:
 	top_bar.offset_bottom = 62
 	add_child(top_bar)
 
-	var league_pill := UI.make_pill("SEASON 01  ·  HIGH SCHOOL CHAMPIONSHIP", UI.PANEL_GLASS, UI.ACCENT, 11)
+	var lvl := String(GameSession.high_school_level).to_upper()
+	var league_pill := UI.make_pill("SEASON %02d  ·  %s  ·  16-TEAM CHAMPIONSHIP" % [GameSession.season_number, lvl], UI.PANEL_GLASS, UI.ACCENT, 11)
 	top_bar.add_child(league_pill)
 	top_bar.add_spacer(false)
 
@@ -68,7 +51,7 @@ func _build_ui() -> void:
 	var record_pill := UI.make_pill(record_text, UI.PANEL_GLASS, UI.TEXT, 11)
 	top_bar.add_child(record_pill)
 
-	# Main layout: bold centered-left sports hero menu
+	# Centered clean menu stack
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
@@ -76,54 +59,34 @@ func _build_ui() -> void:
 	menu_stack = VBoxContainer.new()
 	menu_stack.alignment = BoxContainer.ALIGNMENT_CENTER
 	menu_stack.custom_minimum_size = Vector2(460, 0)
-	menu_stack.add_theme_constant_override("separation", 14)
+	menu_stack.add_theme_constant_override("separation", 12)
 	center.add_child(menu_stack)
 
-	# Crown emblem above logo
-	var crown := Control.new()
-	crown.custom_minimum_size = Vector2(180, 56)
-	crown.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	crown.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	crown.draw.connect(func() -> void:
-		var pulse := 0.88 + 0.12 * sin(anim_time * 2.6)
-		Art.draw_crown_emblem(crown, crown.size * 0.5 + Vector2(0, 6), 84.0, UI.ACCENT, pulse)
-	)
-	menu_stack.add_child(crown)
-
-	# Large COURT KINGZ logo
 	var logo_row := HBoxContainer.new()
 	logo_row.alignment = BoxContainer.ALIGNMENT_CENTER
-	logo_row.add_theme_constant_override("separation", 16)
+	logo_row.add_theme_constant_override("separation", 14)
 	menu_stack.add_child(logo_row)
 
-	var l1 := UI.make_display_label("COURT", 72, UI.TEXT)
-	l1.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.72))
-	l1.add_theme_constant_override("shadow_offset_y", 5)
-	logo_row.add_child(l1)
+	logo_row.add_child(UI.make_display_label("COURT", 68, UI.TEXT))
+	logo_row.add_child(UI.make_display_label("KINGZ", 68, UI.ACCENT))
 
-	var l2 := UI.make_display_label("KINGZ", 72, UI.ACCENT)
-	l2.add_theme_color_override("font_shadow_color", Color(1.0, 0.42, 0.0, 0.48))
-	l2.add_theme_constant_override("shadow_offset_y", 0)
-	l2.add_theme_constant_override("shadow_outline_size", 12)
-	logo_row.add_child(l2)
-
-	var subtitle := UI.make_label("BUILD YOUR LEGACY  ·  COACH. TRAIN. DOMINATE.", 12, UI.MUTED, true)
+	var subtitle := UI.make_label("HIGH SCHOOL BASKETBALL COACH  ·  FROSH · JV · VARSITY", 11, UI.MUTED, true)
 	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	menu_stack.add_child(subtitle)
 
 	var divider := ColorRect.new()
-	divider.custom_minimum_size = Vector2(210, 3)
+	divider.custom_minimum_size = Vector2(180, 3)
 	divider.color = UI.ACCENT
 	divider.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	menu_stack.add_child(divider)
 
 	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 14)
+	gap.custom_minimum_size = Vector2(0, 10)
 	menu_stack.add_child(gap)
 
-	# Prominent PLAY / CAREER buttons
-	var play_btn := UI.make_button("▶   PLAY MATCH", true, 54)
-	play_btn.add_theme_font_size_override("font_size", 18)
+	# Primary buttons
+	var play_btn := UI.make_button("PLAY MATCH", true, 52)
+	play_btn.add_theme_font_size_override("font_size", 17)
 	play_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
 		action_requested.emit("Match")
@@ -134,10 +97,10 @@ func _build_ui() -> void:
 	career_row.add_theme_constant_override("separation", 10)
 	menu_stack.add_child(career_row)
 
-	var start_career_btn := UI.make_button("START CAREER", false, 44)
+	var start_career_btn := UI.make_button("NEW CAREER & TRYOUTS", false, 44)
 	start_career_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
-		action_requested.emit("Start Career")
+		_open_level_picker()
 	)
 	career_row.add_child(start_career_btn)
 
@@ -153,59 +116,154 @@ func _build_ui() -> void:
 	mgmt_row.add_theme_constant_override("separation", 10)
 	menu_stack.add_child(mgmt_row)
 
-	var team_btn := UI.make_button("TEAM", false, 44)
+	var team_btn := UI.make_button("TEAM", false, 42)
 	team_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
 		action_requested.emit("Team Management")
 	)
 	mgmt_row.add_child(team_btn)
 
-	var train_btn := UI.make_button("TRAINING", false, 44)
+	var train_btn := UI.make_button("TRAINING", false, 42)
 	train_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
 		action_requested.emit("Training Center")
 	)
 	mgmt_row.add_child(train_btn)
 
-	var rec_btn := UI.make_button("RECRUITING", false, 44)
+	var bracket_btn := UI.make_button("BRACKETS", false, 42)
+	bracket_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Brackets")
+	)
+	mgmt_row.add_child(bracket_btn)
+
+	var rec_btn := UI.make_button("RECRUITING", false, 42)
 	rec_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
 		action_requested.emit("Recruiting")
 	)
 	mgmt_row.add_child(rec_btn)
 
-	# Settings & Exit row
 	var sub_row := HBoxContainer.new()
-	sub_row.add_theme_constant_override("separation", 12)
+	sub_row.add_theme_constant_override("separation", 10)
 	menu_stack.add_child(sub_row)
 
-	var settings_btn := UI.make_button("SETTINGS", false, 42)
+	var settings_btn := UI.make_button("SETTINGS", false, 40)
 	settings_btn.pressed.connect(func() -> void:
 		AudioManager.play("click")
 		_open_settings()
 	)
 	sub_row.add_child(settings_btn)
 
-	var exit_btn := UI.make_button("EXIT", false, 42)
+	var exit_btn := UI.make_button("EXIT", false, 40)
 	exit_btn.pressed.connect(func() -> void: get_tree().quit())
 	sub_row.add_child(exit_btn)
 
-	# Subtle quick-access button for season dashboard / box scores
-	var hub_btn := UI.make_button("FRONT OFFICE  ·  STATS & SEASON HUB", false, 38)
-	hub_btn.add_theme_font_size_override("font_size", 12)
+	var hub_btn := UI.make_button("FRONT OFFICE  ·  SEASON HUB", false, 36)
+	hub_btn.add_theme_font_size_override("font_size", 11)
 	hub_btn.modulate.a = 0.85
-	hub_btn.pressed.connect(func() -> void: action_requested.emit("Front Office"))
+	hub_btn.pressed.connect(func() -> void:
+		AudioManager.play("click")
+		action_requested.emit("Front Office")
+	)
 	menu_stack.add_child(hub_btn)
 
-	# Bottom subtle branding line
-	var footer := UI.make_label("COACH EDITION  ·  GODOT 4", 11, Color(0.62, 0.62, 0.62, 0.55), true)
+	var footer := UI.make_label("COACH EDITION  ·  GODOT 4", 11, Color(0.62, 0.62, 0.62, 0.50), false)
 	footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	footer.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	footer.offset_top = -34
+	footer.offset_top = -32
 	footer.offset_bottom = -12
 	add_child(footer)
 
 	_build_settings_overlay()
+	_build_level_overlay()
+
+func _build_level_overlay() -> void:
+	level_overlay = Control.new()
+	level_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	level_overlay.visible = false
+	level_overlay.modulate.a = 0.0
+	add_child(level_overlay)
+
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.03, 0.03, 0.05, 0.78)
+	dim.gui_input.connect(func(event: InputEvent) -> void:
+		if event is InputEventMouseButton and event.pressed:
+			_close_level_picker()
+	)
+	level_overlay.add_child(dim)
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	level_overlay.add_child(center)
+
+	level_card = UI.make_panel(UI.PANEL, UI.ACCENT, 12)
+	level_card.custom_minimum_size = Vector2(540, 0)
+	center.add_child(level_card)
+
+	var body := UI.panel_body(level_card, 26)
+	var header := HBoxContainer.new()
+	body.add_child(header)
+	var t := UI.make_display_label("CHOOSE YOUR LEVEL", 24, UI.TEXT)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(t)
+	var close_x := UI.make_button("X", false, 32)
+	close_x.size_flags_horizontal = Control.SIZE_SHRINK_END
+	close_x.custom_minimum_size = Vector2(36, 32)
+	close_x.pressed.connect(_close_level_picker)
+	header.add_child(close_x)
+
+	var sub := UI.make_label("Pick the division you will coach. After choosing, you'll host 2-day tryouts to build your roster (8–11 players).", 12, UI.MUTED)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(sub)
+
+	var tiers: Array = [
+		["Frosh", "FRESHMAN (9TH GRADE)", "Best starting level. Younger players with big room to grow.", Color("#3EC1D3")],
+		["JV", "JUNIOR VARSITY", "Balanced competition with stronger athletes and sharper defense.", Color("#FFB020")],
+		["Varsity", "VARSITY (HIGHEST LEVEL)", "Top high school basketball. Toughest 16-team championship field.", UI.ACCENT],
+	]
+	for info: Array in tiers:
+		var lvl_name := String(info[0])
+		var tag := String(info[1])
+		var desc := String(info[2])
+		var col: Color = info[3] as Color
+		var card := UI.make_panel(UI.PANEL_ALT, col.darkened(0.25), 10)
+		var cb := UI.panel_body(card, 14)
+		cb.add_theme_constant_override("separation", 6)
+		var top_r := HBoxContainer.new()
+		cb.add_child(top_r)
+		var l_col := VBoxContainer.new()
+		l_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l_col.add_child(UI.make_display_label(lvl_name.to_upper(), 20, col))
+		l_col.add_child(UI.make_label(tag, 10, UI.MUTED, true))
+		top_r.add_child(l_col)
+		var pick_btn := UI.make_button("HOST TRYOUTS", lvl_name == "Varsity", 38)
+		pick_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		pick_btn.custom_minimum_size = Vector2(142, 38)
+		pick_btn.pressed.connect(func() -> void:
+			AudioManager.play("click")
+			GameSession.selected_start_level = lvl_name
+			_close_level_picker()
+			action_requested.emit("Start Career")
+		)
+		top_r.add_child(pick_btn)
+		var dl := UI.make_label(desc, 12, UI.TEXT)
+		dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(dl)
+		body.add_child(card)
+
+func _open_level_picker() -> void:
+	level_overlay.visible = true
+	level_overlay.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(level_overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+func _close_level_picker() -> void:
+	var tw := create_tween()
+	tw.tween_property(level_overlay, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(func() -> void: level_overlay.visible = false)
 
 func _build_settings_overlay() -> void:
 	settings_overlay = Control.new()
@@ -228,31 +286,30 @@ func _build_settings_overlay() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	settings_overlay.add_child(center)
 
-	settings_card = UI.make_glass_panel(UI.ACCENT, 14, true)
+	settings_card = UI.make_panel(UI.PANEL, UI.ACCENT, 12)
 	settings_card.custom_minimum_size = Vector2(460, 0)
 	center.add_child(settings_card)
 
 	var body := UI.panel_body(settings_card, 26)
 	var header := HBoxContainer.new()
 	body.add_child(header)
-	var title := UI.make_display_label("SETTINGS", 26, UI.TEXT)
+	var title := UI.make_display_label("SETTINGS", 24, UI.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(title)
-	var close_x := UI.make_button("✕", false, 34)
+	var close_x := UI.make_button("X", false, 32)
 	close_x.size_flags_horizontal = Control.SIZE_SHRINK_END
-	close_x.custom_minimum_size = Vector2(40, 34)
+	close_x.custom_minimum_size = Vector2(36, 32)
 	close_x.pressed.connect(_close_settings)
 	header.add_child(close_x)
 
 	var line := ColorRect.new()
-	line.custom_minimum_size = Vector2(0, 2)
+	line.custom_minimum_size = Vector2(0, 1)
 	line.color = UI.BORDER
 	body.add_child(line)
 
-	body.add_child(_slider_row("MASTER / SFX VOLUME", "sfx_volume"))
-	body.add_child(_slider_row("ARENA MUSIC VOLUME", "music_volume"))
+	body.add_child(_slider_row("SFX VOLUME", "sfx_volume"))
+	body.add_child(_slider_row("MUSIC VOLUME", "music_volume"))
 
-	# Music Style selector
 	var mus_row := HBoxContainer.new()
 	mus_row.add_theme_constant_override("separation", 12)
 	body.add_child(mus_row)
@@ -261,7 +318,7 @@ func _build_settings_overlay() -> void:
 	mus_row.add_child(mus_lbl)
 	var mus_opt := OptionButton.new()
 	mus_opt.custom_minimum_size = Vector2(160, 36)
-	var tracks := ["Arena Hype", "Chill Lo-Fi", "Championship Rock"]
+	var tracks: Array[String] = ["Arena Hype", "Chill Lo-Fi", "Championship Rock"]
 	for i in range(tracks.size()):
 		mus_opt.add_item(tracks[i])
 		if String(GameSession.settings.get("music_track", "Arena Hype")) == tracks[i]:
@@ -271,26 +328,25 @@ func _build_settings_overlay() -> void:
 	)
 	mus_row.add_child(mus_opt)
 
-	# Difficulty selector
+	# High school level / difficulty selector: Frosh, JV, Varsity
 	var diff_row := HBoxContainer.new()
 	diff_row.add_theme_constant_override("separation", 12)
 	body.add_child(diff_row)
-	var diff_lbl := UI.make_label("DIFFICULTY", 13, UI.MUTED, true)
+	var diff_lbl := UI.make_label("SCHOOL LEVEL", 13, UI.MUTED, true)
 	diff_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	diff_row.add_child(diff_lbl)
 	var diff_opt := OptionButton.new()
 	diff_opt.custom_minimum_size = Vector2(160, 36)
-	var diffs := ["JV", "Varsity", "All-State"]
+	var diffs: Array[String] = ["Frosh", "JV", "Varsity"]
 	for i in range(diffs.size()):
 		diff_opt.add_item(diffs[i])
-		if String(GameSession.settings.difficulty) == diffs[i]:
+		if String(GameSession.settings.get("difficulty", "Varsity")) == diffs[i]:
 			diff_opt.selected = i
 	diff_opt.item_selected.connect(func(idx: int) -> void:
 		GameSession.update_setting("difficulty", diffs[idx])
 	)
 	diff_row.add_child(diff_opt)
 
-	# Quarter length selector
 	var q_row := HBoxContainer.new()
 	q_row.add_theme_constant_override("separation", 12)
 	body.add_child(q_row)
@@ -299,7 +355,7 @@ func _build_settings_overlay() -> void:
 	q_row.add_child(q_lbl)
 	var q_opt := OptionButton.new()
 	q_opt.custom_minimum_size = Vector2(160, 36)
-	var q_vals := [45, 60, 90, 120]
+	var q_vals: Array[int] = [45, 60, 90, 120]
 	for i in range(q_vals.size()):
 		q_opt.add_item("%d sec" % q_vals[i])
 		if int(GameSession.settings.quarter_seconds) == q_vals[i]:
@@ -309,7 +365,6 @@ func _build_settings_overlay() -> void:
 	)
 	q_row.add_child(q_opt)
 
-	# Fullscreen toggle
 	var fs_row := HBoxContainer.new()
 	body.add_child(fs_row)
 	var fs_lbl := UI.make_label("FULLSCREEN MODE", 13, UI.MUTED, true)
@@ -352,119 +407,35 @@ func _slider_row(label_text: String, key: String) -> VBoxContainer:
 func _open_settings() -> void:
 	settings_overlay.visible = true
 	settings_overlay.modulate.a = 0.0
-	settings_card.pivot_offset = settings_card.size * 0.5
-	settings_card.scale = Vector2.ONE * 0.92
-	var tw := create_tween().set_parallel(true)
-	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(settings_overlay, "modulate:a", 1.0, 0.20)
-	tw.tween_property(settings_card, "scale", Vector2.ONE, 0.24)
+	var tw := create_tween()
+	tw.tween_property(settings_overlay, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _close_settings() -> void:
-	var tw := create_tween().set_parallel(true)
-	tw.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	tw.tween_property(settings_overlay, "modulate:a", 0.0, 0.16)
-	tw.tween_property(settings_card, "scale", Vector2.ONE * 0.94, 0.16)
-	tw.chain().tween_callback(func() -> void: settings_overlay.visible = false)
+	var tw := create_tween()
+	tw.tween_property(settings_overlay, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(func() -> void: settings_overlay.visible = false)
 
 func _play_intro_animation() -> void:
-	var delay := 0.04
-	for child in menu_stack.get_children():
-		if child is Control:
-			child.modulate.a = 0.0
-			var tw := create_tween()
-			tw.tween_interval(delay)
-			tw.tween_property(child, "modulate:a", 1.0, 0.34).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-			delay += 0.055
-
-func _process(delta: float) -> void:
-	var dt := minf(delta, 0.05)
-	anim_time += dt
-	for f in floaters:
-		f.x = float(f.x) + float(f.vx) * dt
-		f.y = float(f.y) + float(f.vy) * dt
-		f.rot = float(f.rot) + float(f.vrot) * dt
-		if float(f.y) < -0.06:
-			f.y = 1.06
-			f.x = rng.randf()
-		if float(f.x) < -0.06:
-			f.x = 1.06
-		elif float(f.x) > 1.06:
-			f.x = -0.06
-	bg_canvas.queue_redraw()
-	# Trigger crown pulse redraw
-	if menu_stack.get_child_count() > 0:
-		menu_stack.get_child(0).queue_redraw()
+	menu_stack.modulate.a = 0.0
+	var tw := create_tween()
+	tw.tween_property(menu_stack, "modulate:a", 1.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func _on_bg_draw() -> void:
 	var vs := bg_canvas.size
 	var cx := vs.x * 0.5
 	var cy := vs.y * 0.5
-
-	# Subtle animated basketball court in background
-	var court_w := vs.x * 0.90
-	var court_h := vs.y * 0.78
+	var court_w := vs.x * 0.88
+	var court_h := vs.y * 0.76
 	var court_rect := Rect2(cx - court_w * 0.5, cy - court_h * 0.46, court_w, court_h)
-	var line_pulse := 0.09 + 0.03 * sin(anim_time * 1.4)
-	var accent_pulse := 0.16 + 0.07 * sin(anim_time * 1.8)
 	Art.draw_court_outline(
 		bg_canvas,
 		court_rect,
-		Color(1.0, 1.0, 1.0, line_pulse),
-		Color(1.0, 0.42, 0.0, accent_pulse),
+		Color(1.0, 1.0, 1.0, 0.075),
+		Color(1.0, 0.42, 0.0, 0.14),
 		1.0,
-		2.0,
+		1.8,
 		true,
-		Color("#14161C")
+		Color("#14171E")
 	)
-
-	# Sweeping arena spotlights
-	var sweep1_x := cx + sin(anim_time * 0.42) * vs.x * 0.34
-	var sweep2_x := cx + cos(anim_time * 0.33 + 1.1) * vs.x * 0.38
-	_draw_spotlight(Vector2(vs.x * 0.18, -30.0), Vector2(sweep1_x, vs.y + 40.0), 170.0, Color(1.0, 0.48, 0.12, 0.06))
-	_draw_spotlight(Vector2(vs.x * 0.82, -30.0), Vector2(sweep2_x, vs.y + 40.0), 185.0, Color(1.0, 1.0, 1.0, 0.04))
-
-	# Warm center vignette glow
-	for i in range(4):
-		bg_canvas.draw_circle(Vector2(cx, cy - 20.0), 160.0 + float(i) * 115.0, Color(1.0, 0.42, 0.0, 0.032 - float(i) * 0.006))
-
-	# Floating basketball-related visual elements
-	for f in floaters:
-		var pos := Vector2(float(f.x) * vs.x, float(f.y) * vs.y)
-		var sz := float(f.size)
-		var a := float(f.alpha)
-		var kind := int(f.kind)
-		if kind == 0:
-			# Translucent stylized basketball wireframe
-			bg_canvas.draw_set_transform(pos, float(f.rot), Vector2.ONE)
-			bg_canvas.draw_arc(Vector2.ZERO, sz, 0.0, TAU, 24, Color(1.0, 0.42, 0.0, a * 0.85), 1.4, true)
-			bg_canvas.draw_line(Vector2(-sz, 0), Vector2(sz, 0), Color(1.0, 0.42, 0.0, a * 0.65), 1.1, true)
-			bg_canvas.draw_line(Vector2(0, -sz), Vector2(0, sz), Color(1.0, 0.42, 0.0, a * 0.65), 1.1, true)
-			bg_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-		elif kind == 1:
-			# Warm floating arena ember
-			bg_canvas.draw_circle(pos, sz * 0.34, Color(1.0, 0.50, 0.12, a * 0.35))
-			bg_canvas.draw_circle(pos, sz * 0.14, Color(1.0, 0.72, 0.32, a * 1.1))
-		else:
-			# Minimal geometric hoop diamond / spark
-			bg_canvas.draw_set_transform(pos, float(f.rot), Vector2.ONE)
-			var pts := PackedVector2Array([
-				Vector2(0, -sz * 0.4),
-				Vector2(sz * 0.4, 0),
-				Vector2(0, sz * 0.4),
-				Vector2(-sz * 0.4, 0),
-			])
-			bg_canvas.draw_colored_polygon(pts, Color(1.0, 1.0, 1.0, a * 0.35))
-			bg_canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-	# Dark top & bottom framing gradient bands for crisp readability
-	bg_canvas.draw_rect(Rect2(0, 0, vs.x, 76), Color(0.04, 0.04, 0.06, 0.45))
-	bg_canvas.draw_rect(Rect2(0, vs.y - 68, vs.x, 68), Color(0.04, 0.04, 0.06, 0.50))
-
-func _draw_spotlight(origin: Vector2, target: Vector2, spread: float, col: Color) -> void:
-	var pts := PackedVector2Array([
-		origin + Vector2(-18.0, 0.0),
-		origin + Vector2(18.0, 0.0),
-		target + Vector2(spread, 0.0),
-		target + Vector2(-spread, 0.0),
-	])
-	bg_canvas.draw_colored_polygon(pts, col)
+	bg_canvas.draw_rect(Rect2(0, 0, vs.x, 72), Color(0.05, 0.05, 0.07, 0.42))
+	bg_canvas.draw_rect(Rect2(0, vs.y - 54, vs.x, 54), Color(0.05, 0.05, 0.07, 0.45))

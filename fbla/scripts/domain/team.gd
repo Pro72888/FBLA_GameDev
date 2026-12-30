@@ -117,7 +117,7 @@ func chemistry_label() -> String:
 func swap_roster_slots(idx_a: int, idx_b: int) -> bool:
 	if idx_a < 0 or idx_b < 0 or idx_a >= roster.size() or idx_b >= roster.size() or idx_a == idx_b:
 		return false
-	var tmp := roster[idx_a]
+	var tmp: Player = roster[idx_a]
 	roster[idx_a] = roster[idx_b]
 	roster[idx_b] = tmp
 	_sync_roles()

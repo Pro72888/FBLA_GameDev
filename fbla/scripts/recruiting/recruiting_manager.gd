@@ -7,7 +7,7 @@ const FIRST_NAMES := [
 ]
 const LAST_NAMES := [
 	"Carter", "Mitchell", "Vance", "Holloway", "Mercer", "Simmons", "Gaines", "Frazier",
-	"Delgado", "knox", "Benson", "Thornton", "alvarez", "Sterling", "Whitaker", "Pruitt",
+	"Delgado", "Knox", "Benson", "Thornton", "Alvarez", "Sterling", "Whitaker", "Pruitt",
 ]
 const POSITIONS := ["PG", "SG", "SF", "PF", "C"]
 const MAX_ROSTER_SIZE := 12

@@ -380,7 +380,7 @@ func _build_ui() -> void:
 	coach_row.add_child(sep2)
 
 	coach_row.add_child(UI.make_label("CALL PLAY:", 10, UI.ACCENT, true))
-	for cmd in [["PASS!", "pass"], ["CUT!", "drive"], ["SHOOT!", "shoot"]]:
+	for cmd: Array in [["PASS!", "pass"], ["CUT!", "drive"], ["SHOOT!", "shoot"]]:
 		var key := String(cmd[1])
 		var b := UI.make_button(String(cmd[0]), key == "shoot", 34)
 		b.add_theme_font_size_override("font_size", 11)
@@ -975,6 +975,8 @@ func _start_shot(is_home: bool) -> void:
 	_set_ticker("#%d %s launches a %dPT shot!" % [shooter.jersey_number, shooter.last_name(), shot_points])
 
 func _resolve_shot() -> void:
+	var was_dunk := is_dunk
+	is_dunk = false
 	var is_home := possession_home
 	var hoop := flight_target
 	var bdict := box_home if is_home else box_away
@@ -996,23 +998,22 @@ func _resolve_shot() -> void:
 		if not shot_assister_id.is_empty() and bdict.has(shot_assister_id):
 			bdict[shot_assister_id].assists = int(bdict[shot_assister_id].assists) + 1
 		var shooter_line: Dictionary = bdict[shot_shooter_id]
-		if is_dunk:
+		if was_dunk:
 			_set_ticker("SLAM DUNK! %s throws it down! (%s %d – %d %s)" % [String(shooter_line.player_name), home_team.abbreviation, home_score, away_score, away_team.abbreviation])
 			AudioManager.play("rim")
 		else:
 			_set_ticker("SWISH! %s scores +%d (%s %d – %d %s)" % [String(shooter_line.player_name), shot_points, home_team.abbreviation, home_score, away_score, away_team.abbreviation])
 			AudioManager.play("swish")
-		if is_home or shot_points == 3 or is_dunk:
+		if is_home or shot_points == 3 or was_dunk:
 			AudioManager.play("cheer")
-		crowd_cheer = 1.0 if (shot_points == 3 or is_dunk) else 0.72
+		crowd_cheer = 1.0 if (shot_points == 3 or was_dunk) else 0.72
 		floating_texts.append({
 			"pos": hoop + Vector2(0, -0.05),
-			"text": "SLAM DUNK!" if is_dunk else ("THREE!" if shot_points == 3 else "+%d!" % shot_points),
+			"text": "SLAM DUNK!" if was_dunk else ("THREE!" if shot_points == 3 else "+%d!" % shot_points),
 			"color": UI.ACCENT if is_home else Color("#5CC0FF"),
 			"life": 0.0,
-			"max_life": 1.2 if is_dunk else 1.1,
+			"max_life": 1.2 if was_dunk else 1.1,
 		})
-		is_dunk = false
 		_spawn_score_burst(hoop, UI.ACCENT if is_home else Color("#5CC0FF"))
 		phase = Phase.SCORE_FREEZE
 		phase_timer = 0.95
@@ -1046,6 +1047,7 @@ func _turnover() -> void:
 	_switch_possession(not possession_home)
 
 func _switch_possession(to_home: bool) -> void:
+	is_dunk = false
 	possession_home = to_home
 	ball_holder_home = to_home
 	ball_holder_idx = 0

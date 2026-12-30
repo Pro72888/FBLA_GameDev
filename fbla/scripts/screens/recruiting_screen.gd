@@ -82,7 +82,7 @@ func _build_ui() -> void:
 	var frow := HBoxContainer.new()
 	frow.add_theme_constant_override("separation", 8)
 	body.add_child(frow)
-	for pos in ["ALL", "PG", "SG", "SF", "PF", "C"]:
+	for pos: String in ["ALL", "PG", "SG", "SF", "PF", "C"]:
 		var btn := UI.make_button(pos, pos == pos_filter, 32)
 		btn.custom_minimum_size = Vector2(68, 32)
 		btn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN

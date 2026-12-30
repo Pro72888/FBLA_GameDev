@@ -10,6 +10,8 @@ const TEAM_SCENE := "res://scenes/screens/team_screen.tscn"
 
 const TRAINING_SCENE := "res://scenes/screens/training_screen.tscn"
 const RECRUITING_SCENE := "res://scenes/screens/recruiting_screen.tscn"
+const TRYOUTS_SCENE := "res://scenes/screens/tryouts_screen.tscn"
+const BRACKETS_SCENE := "res://scenes/screens/brackets_screen.tscn"
 
 const SHELL_SCENES := {
 	"Dashboard": "res://scenes/screens/dashboard_screen.tscn",
@@ -17,6 +19,7 @@ const SHELL_SCENES := {
 	"Team": "res://scenes/screens/team_screen.tscn",
 	"Training": "res://scenes/screens/training_screen.tscn",
 	"Recruiting": "res://scenes/screens/recruiting_screen.tscn",
+	"Brackets": "res://scenes/screens/brackets_screen.tscn",
 	"Statistics": "res://scenes/screens/statistics_screen.tscn",
 	"Game Center": "res://scenes/screens/game_setup_screen.tscn",
 	"Box Score": "res://scenes/screens/box_score_screen.tscn",
@@ -93,10 +96,19 @@ func _show_main_menu() -> void:
 func _on_menu_action(action: String) -> void:
 	match action:
 		"Start Career":
-			GameSession.start_new_career(true)
-			_open_front_office("Dashboard")
+			GameSession.start_new_career(true, GameSession.selected_start_level)
+			_show_tryouts()
 		"Continue Career":
 			GameSession.load_career()
+			if GameSession.tryouts_completed:
+				_open_front_office("Dashboard")
+			else:
+				_show_tryouts()
+		"Tryouts":
+			_show_tryouts()
+		"Brackets":
+			_show_standalone(BRACKETS_SCENE)
+		"Dashboard":
 			_open_front_office("Dashboard")
 		"Match":
 			_show_match()
@@ -115,6 +127,15 @@ func _on_menu_action(action: String) -> void:
 		_:
 			if SHELL_SCENES.has(action):
 				_open_front_office(action)
+
+func _show_tryouts() -> void:
+	var packed := load(TRYOUTS_SCENE) as PackedScene
+	if packed == null:
+		_open_front_office("Dashboard")
+		return
+	var view := packed.instantiate() as Control
+	view.navigate_requested.connect(_on_menu_action)
+	_swap_view(view, true)
 
 func _show_standalone(scene_path: String) -> void:
 	var packed := load(scene_path) as PackedScene
@@ -170,7 +191,7 @@ func _build_shell() -> Control:
 	sidebar.add_child(sidebar_margin)
 
 	var sidebar_content := VBoxContainer.new()
-	sidebar_content.add_theme_constant_override("separation", 10)
+	sidebar_content.add_theme_constant_override("separation", 7)
 	sidebar_margin.add_child(sidebar_content)
 
 	# Brand header with crown
@@ -184,7 +205,7 @@ func _build_shell() -> Control:
 	)
 	brand_row.add_child(crown)
 	brand_row.add_child(UI.make_display_label("COURT KINGZ", 20, UI.ACCENT))
-	sidebar_content.add_child(UI.make_label("FRONT OFFICE  ·  SEASON 01", 10, UI.MUTED, true))
+	sidebar_content.add_child(UI.make_label("%s  ·  SEASON %02d" % [GameSession.high_school_level.to_upper(), GameSession.season_number], 10, UI.MUTED, true))
 
 	var divider := HSeparator.new()
 	divider.modulate = UI.BORDER
@@ -192,7 +213,7 @@ func _build_shell() -> Control:
 
 	navigation_buttons.clear()
 	for screen_name in SHELL_SCENES:
-		var button := UI.make_button(screen_name, false, 40)
+		var button := UI.make_button(screen_name, false, 36)
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.pressed.connect(_show_screen.bind(screen_name))
 		navigation_buttons[screen_name] = button

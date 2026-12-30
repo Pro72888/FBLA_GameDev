@@ -58,7 +58,7 @@ static func _build_box_score(team: Team, team_points: int, rng: RandomNumberGene
 	var weights: Array[float] = []
 	var total_weight := 0.0
 	for i in range(active.size()):
-		var player := active[i]
+		var player: Player = active[i]
 		var starter_boost := 1.45 if i < 5 else 0.55
 		var weight := maxf(1.0, float(player.offense) * starter_boost * rng.randf_range(0.8, 1.2))
 		weights.append(weight)
@@ -66,7 +66,7 @@ static func _build_box_score(team: Team, team_points: int, rng: RandomNumberGene
 
 	var points_left := team_points
 	for index in active.size():
-		var player := active[index]
+		var player: Player = active[index]
 		var points := points_left if index == active.size() - 1 else mini(points_left, roundi(team_points * weights[index] / total_weight))
 		points_left -= points
 		lines.append({

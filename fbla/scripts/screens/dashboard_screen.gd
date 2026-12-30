@@ -105,7 +105,7 @@ func _ready() -> void:
 	var quick := HBoxContainer.new()
 	quick.add_theme_constant_override("separation", 8)
 	notif_body.add_child(quick)
-	for target in ["Team", "Training", "Recruiting", "Statistics"]:
+	for target: String in ["Team", "Training", "Brackets", "Statistics"]:
 		var qb := UI.make_button(target.to_upper(), false, 34)
 		qb.pressed.connect(func() -> void:
 			AudioManager.play("click")

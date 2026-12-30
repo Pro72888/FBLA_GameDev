@@ -357,7 +357,7 @@ func _render_detail_panel(player: Player) -> void:
 	var coach_row := HBoxContainer.new()
 	coach_row.add_theme_constant_override("separation", 6)
 	detail_body.add_child(coach_row)
-	for act in [["ENCOURAGE", "encourage"], ["PROMISE START", "promise_starter"], ["REST DAY", "rest"]]:
+	for act: Array in [["ENCOURAGE", "encourage"], ["PROMISE START", "promise_starter"], ["REST DAY", "rest"]]:
 		var ab := UI.make_button(String(act[0]), false, 30)
 		ab.add_theme_font_size_override("font_size", 10)
 		var aid := String(act[1])
