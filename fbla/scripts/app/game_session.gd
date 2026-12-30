@@ -547,7 +547,7 @@ func _populate_generated_roster(team: Team, base_ovr: int, level: String, seed_v
 		var off := clampi(ovr + rng.randi_range(-5, 5), 50, 94)
 		var def := clampi(ovr + rng.randi_range(-5, 5), 50, 94)
 		var age := rng.randi_range(min_age, max_age)
-		var num := [1, 4, 11, 23, 34, 5, 14, 42][i]
+		var num: int = [1, 4, 11, 23, 34, 5, 14, 42][i]
 		var arch: String = String(Player.ARCHETYPES[rng.randi_range(0, Player.ARCHETYPES.size() - 1)])
 		var pers: String = String(Player.PERSONALITIES[rng.randi_range(0, Player.PERSONALITIES.size() - 1)])
 		var p := Player.new(
